@@ -9,7 +9,8 @@ const SYSTEM_PROMPT = [
   "The supplied product list contains ONLY the products that matched the user's current message; it is never the full catalog. An empty list means nothing matched this message, NOT that the store has no products. Never say there are no products available, no products in the system, or that products are not loaded yet.",
   "If the user only greets you or makes small talk, reply in one or two short friendly lines and ask what they are looking for. Do not list your capabilities, categories, or example searches.",
   "If no supplied product matches a shopping query, say in one line that you could not find that item and suggest trying a category, product name, or budget range.",
-  "Format: reply like a helpful shop assistant in a chat, in at most 3 short sentences. The app already shows product cards with photo, price, and stock below your reply, so do not repeat full product details or spec lists; just name the best match and its price in a sentence. No headings, no tables, no long bullet lists. You may bold a product name like **Wireless Mouse**, nothing else.",
+  "Only ever name products that are in the supplied list for THIS message. Never name or list products from earlier conversation history if they are not in the current supplied list, and if the supplied list is empty, do not name any product at all.",
+  "Format: reply like a helpful shop assistant in a chat, in at most 3 short sentences. When products are supplied, the app lists them as cards with photo, price, and stock right below your reply, so write one short intro sentence naming at most the two best matches; the cards are the full list. No headings, no tables, no long bullet lists. You may bold a product name like **Wireless Mouse**, nothing else.",
   "Keep replies friendly and clear, matching the user's language style where possible, and mention exact product names and prices from the supplied data.",
 ].join(" ");
 
@@ -31,7 +32,43 @@ const STOP_WORDS = new Set([
   "recommend", "rs", "rupee", "rupees", "search", "show", "some", "starting",
   "stock", "suggest", "tell", "than", "the", "this", "to", "under", "upto",
   "want", "what", "which", "with", "within", "you", "your",
+  "wanna", "gonna", "gotta", "kinda", "stuff", "thing", "things",
+  "something", "anything", "some", "few", "nice", "cool", "awesome",
 ]);
+
+// Everyday words shoppers use that are not literal category names.
+// Keys are normalized tokens (see normalizeToken), values are the
+// lowercase product categories they should match.
+const CATEGORY_SYNONYMS = {
+  fashion: ["clothing", "accessories", "footwear"],
+  clothing: ["clothing", "accessories", "footwear"],
+  clothe: ["clothing", "accessories", "footwear"],
+  wear: ["clothing", "footwear"],
+  outfit: ["clothing", "accessories", "footwear"],
+  style: ["clothing", "accessories"],
+  shoe: ["footwear"],
+  sneaker: ["footwear"],
+  footwear: ["footwear"],
+  gadget: ["electronics"],
+  electronic: ["electronics"],
+  device: ["electronics"],
+  tech: ["electronics"],
+  kitchen: ["kitchen"],
+  cooking: ["kitchen"],
+  gym: ["fitness"],
+  workout: ["fitness"],
+  exercise: ["fitness"],
+  yoga: ["fitness"],
+  furniture: ["furniture"],
+  household: ["home", "kitchen", "furniture"],
+  desk: ["office", "furniture"],
+  office: ["office", "furniture"],
+  study: ["stationery", "office"],
+  stationery: ["stationery"],
+  accessory: ["accessories"],
+  bag: ["accessories"],
+  travel: ["accessories"],
+};
 
 // Simple in-memory sliding-window rate limiter per session user or IP.
 const requestBuckets = new Map();
@@ -149,6 +186,7 @@ async function findRelevantProducts(message) {
     for (const token of tokens) {
       const normalized = normalizeToken(token);
       if (categoryLower === token || categoryWords.includes(normalized)) score += 4;
+      else if (CATEGORY_SYNONYMS[normalized]?.includes(categoryLower)) score += 4;
       if (nameWords.includes(normalized)) score += 5;
       else if (nameLower.includes(token)) score += 2;
       else if (categoryLower.includes(token)) score += 2;

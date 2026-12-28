@@ -2402,3 +2402,71 @@ body {
 .chatbot-message strong {
   font-weight: 700;
 }
+
+/* =========================================================
+   Chatbot full-screen sheet on mobile + announcement bar
+   On phones the open chat owns the whole visible screen:
+   only the assistant header, messages, and input — no site
+   navbar/dashboard peeking above it.
+========================================================= */
+
+@media (max-width: 600px) {
+  .chatbot-widget.chatbot-open {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--chat-vh, 100dvh);
+  }
+
+  .chatbot-widget.chatbot-open .chatbot-panel {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* Announcement bar: slim, dismissible, auto-hides (announcement.js). */
+.announcement {
+  position: relative;
+  overflow: hidden;
+  max-height: 64px;
+  transition: max-height 0.45s ease, padding 0.45s ease, opacity 0.35s ease;
+}
+
+.announcement-hide {
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  opacity: 0;
+}
+
+.announcement-close {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.announcement-close:hover {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .announcement {
+    transition: none;
+  }
+}
