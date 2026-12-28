@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Search, SlidersHorizontal } from "lucide-react";
+import { CustomSelect } from "./Select.jsx";
+
+const SORT_OPTIONS = [
+  { value: "", label: "Sort by" },
+  { value: "low", label: "Price: Low to High" },
+  { value: "high", label: "Price: High to Low" },
+];
 
 export function FilterBar({
   search,
@@ -40,13 +47,19 @@ export function FilterBar({
     };
   }, []);
 
+  const categoryOptions = [
+    { value: "", label: "All Categories" },
+    ...categories.map((cat) => ({ value: cat, label: cat })),
+  ];
+
   const activeCount = (minPrice ? 1 : 0) + (maxPrice ? 1 : 0);
-  const inputBase =
-    "h-11 rounded-full border border-[var(--border)] bg-[var(--surface-alt)] px-4 text-sm text-[var(--text)] placeholder:text-[var(--text-faint)]";
 
   return (
-    <section className="mb-7 flex flex-wrap items-center gap-3" aria-label="Catalog filters">
-      <div className="relative min-w-[210px] flex-1">
+    <section
+      aria-label="Catalog filters"
+      className="mb-7 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3"
+    >
+      <div className="relative col-span-2 min-w-[200px] sm:flex-1">
         <button
           type="button"
           onClick={onSearchSubmit}
@@ -64,49 +77,42 @@ export function FilterBar({
           }}
           placeholder="Search products..."
           aria-label="Search products"
-          className={`${inputBase} w-full pl-10`}
+          className="h-11 w-full rounded-full border border-[var(--border)] bg-[var(--surface-alt)] pl-10 pr-4 text-sm text-[var(--text)] placeholder:text-[var(--text-faint)]"
         />
       </div>
 
-      <select
+      <CustomSelect
         value={sort}
-        onChange={(e) => onSortChange(e.target.value)}
-        aria-label="Sort products"
-        className={`${inputBase} min-w-[160px] pr-8`}
-      >
-        <option value="">Sort by</option>
-        <option value="low">Price: Low to High</option>
-        <option value="high">Price: High to Low</option>
-      </select>
+        options={SORT_OPTIONS}
+        placeholder="Sort by"
+        ariaLabel="Sort products"
+        onChange={onSortChange}
+        className="col-span-1 sm:w-[185px]"
+      />
 
-      <select
+      <CustomSelect
         value={category}
-        onChange={(e) => onCategoryChange(e.target.value)}
-        aria-label="Filter by category"
-        className={`${inputBase} min-w-[160px] pr-8`}
-      >
-        <option value="">All Categories</option>
-        {categories.map((cat) => (
-          <option key={cat} value={cat}>
-            {cat}
-          </option>
-        ))}
-      </select>
+        options={categoryOptions}
+        placeholder="All Categories"
+        ariaLabel="Filter by category"
+        onChange={onCategoryChange}
+        className="col-span-1 sm:w-[185px]"
+      />
 
-      <div ref={wrapRef} className="relative">
+      <div ref={wrapRef} className="relative col-span-2 sm:col-span-1">
         <button
           type="button"
           onClick={() => setPanelOpen((prev) => !prev)}
           aria-expanded={panelOpen}
           aria-controls="price-filter-panel"
-          className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors ${
+          className={`inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors sm:w-auto ${
             activeCount > 0
               ? "border-[#292923] bg-[#eacbf9] text-[#292923]"
               : "border-[var(--border)] bg-[var(--surface-alt)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
           }`}
         >
           <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-          Filters
+          Price Filters
           {activeCount > 0 && (
             <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#292923] px-1 text-[11px] text-[#ffffef]">
               {activeCount}
@@ -117,7 +123,7 @@ export function FilterBar({
         {panelOpen && (
           <div
             id="price-filter-panel"
-            className="absolute right-0 top-13 z-30 w-64 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-md"
+            className="absolute left-0 top-full z-40 mt-2 w-full max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-lg sm:left-auto sm:right-0 sm:w-64"
           >
             <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Price Range (₹)
@@ -130,7 +136,7 @@ export function FilterBar({
                 onChange={(e) => setDraftMin(e.target.value)}
                 placeholder="Min"
                 aria-label="Minimum price"
-                className="h-10 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)]"
+                className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)]"
               />
               <input
                 type="number"
@@ -139,7 +145,7 @@ export function FilterBar({
                 onChange={(e) => setDraftMax(e.target.value)}
                 placeholder="Max"
                 aria-label="Maximum price"
-                className="h-10 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)]"
+                className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)]"
               />
             </div>
             <div className="mt-3.5 flex gap-2">

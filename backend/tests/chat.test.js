@@ -5,6 +5,7 @@ import {
   SYSTEM_PROMPT,
   extractPriceBudget,
   findRelevantProducts,
+  buildFallbackReply,
   cleanAiReply,
   askOpenRouter,
 } from "../src/ai/index.js";
@@ -208,4 +209,15 @@ test("askOpenRouter rejects hallucinated mocked LLM reply and passes valid reply
     if (prevModel === undefined) delete process.env.OPENROUTER_MODEL;
     else process.env.OPENROUTER_MODEL = prevModel;
   }
+});
+
+test("buildFallbackReply answers greetings, Hinglish intros, thanks, and single matches naturally", async () => {
+  assert.match(await buildFallbackReply([], ["Electronics"], "Hello"), /what are you looking for/i);
+  assert.match(await buildFallbackReply([], ["Electronics"], "Mera naam ansh haj"), /Nice to meet you, Ansh/i);
+  assert.match(await buildFallbackReply([], ["Electronics"], "thanks!"), /welcome/i);
+  assert.match(await buildFallbackReply([], ["Electronics"], "kaise ho"), /great/i);
+  assert.match(
+    await buildFallbackReply([{ id: 1, name: "Wireless Mouse", price: 799, stock: 45 }], [], "Mouse dila do"),
+    /\*\*Wireless Mouse\*\* at ₹799 \(45 in stock\)/,
+  );
 });

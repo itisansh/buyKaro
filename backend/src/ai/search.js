@@ -129,8 +129,37 @@ async function findRelevantProducts(message) {
   }));
 }
 
-async function buildFallbackReply(matchedProducts, categories) {
+async function buildFallbackReply(matchedProducts, categories, userMessage = "") {
   if (!matchedProducts.length) {
+    const text = String(userMessage ?? "").trim();
+
+    // Name introductions in English or Hinglish: "my name is Ansh", "mera naam ansh hai/haj"
+    const nameMatch = text.match(/^(?:hi|hey|hello|namaste)?[\s,!]*(?:my name is|i am|i'm|mera naam|main)\s+([a-z]{2,24})(?:\s+(?:hai|haj|hoon|hu))?[.!]*$/i);
+    if (nameMatch) {
+      const name = nameMatch[1].charAt(0).toUpperCase() + nameMatch[1].slice(1).toLowerCase();
+      return `Nice to meet you, ${name}! What are you looking for on buyKaro today?`;
+    }
+
+    if (/^(hi+|hello+|hey+|hlo+|namaste|hola|good\s+(morning|afternoon|evening)|sup|yo)[.!?\s]*$/i.test(text)) {
+      return "Hi! What are you looking for on buyKaro today?";
+    }
+
+    if (/\b(how are you|kaise ho|kya haal|how's it going)\b/i.test(text)) {
+      return "Doing great! Tell me a product, category, or budget and I'll find it for you.";
+    }
+
+    if (/\b(who are you|what are you|kaun ho|your name)\b/i.test(text)) {
+      return "I'm the buyKaro Assistant — ask me about products, prices, or live stock!";
+    }
+
+    if (/\b(thanks|thank you|thx|shukriya|dhanyawad)\b/i.test(text)) {
+      return "You're welcome! Let me know if you want to explore anything else.";
+    }
+
+    if (/^(bye|goodbye|see you|alvida|ok bye)[.!?\s]*$/i.test(text)) {
+      return "See you soon! Happy shopping on buyKaro.";
+    }
+
     const list = Array.isArray(categories) ? categories : await Product.distinct("category");
     const topCategories = [...new Set(list)].slice(0, 5);
     const hint = topCategories.length
@@ -140,8 +169,11 @@ async function buildFallbackReply(matchedProducts, categories) {
   }
 
   const [first] = matchedProducts;
-  const more = matchedProducts.length > 1 ? ` and ${matchedProducts.length - 1} more` : "";
-  return `I found **${first.name}** at ₹${first.price}${more} — the full list is below.`;
+  if (matchedProducts.length === 1) {
+    const stockNote = Number(first.stock) > 0 ? `(${Number(first.stock)} in stock)` : "(currently out of stock)";
+    return `Found **${first.name}** at ₹${first.price} ${stockNote}. Tap below to view or add it to your cart!`;
+  }
+  return `Found **${first.name}** at ₹${first.price} and ${matchedProducts.length - 1} more — check them out below!`;
 }
 
 export {

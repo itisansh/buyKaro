@@ -30,10 +30,10 @@ export function ChatbotWidget() {
   const inputRef = useRef(null);
   const messagesEndRef = useRef(null);
   const historyPushedRef = useRef(false);
-  const viewportHeight = useVisualViewport();
+  const { height: viewportHeight, offsetTop: viewportOffsetTop, isDesktop } = useVisualViewport();
 
   const isDesktopFinePointer = () =>
-    typeof window !== "undefined" && window.matchMedia("(min-width: 601px) and (pointer: fine)").matches;
+    typeof window !== "undefined" && window.matchMedia("(min-width: 640px) and (pointer: fine)").matches;
 
   const openPanel = useCallback(() => {
     setOpen(true);
@@ -57,6 +57,16 @@ export function ChatbotWidget() {
     toggleRef.current?.focus({ preventScroll: true });
   }, []);
 
+  // Lock background page scroll while full-screen mobile sheet is open.
+  useEffect(() => {
+    if (!open || isDesktop) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open, isDesktop]);
+
   useEffect(() => {
     const onPopState = () => {
       if (open) closePanel({ fromPopState: true });
@@ -65,7 +75,6 @@ export function ChatbotWidget() {
     return () => window.removeEventListener("popstate", onPopState);
   }, [open, closePanel]);
 
-  // Escape & Tab/Shift+Tab focus trap while dialog is open.
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event) => {
@@ -171,8 +180,13 @@ export function ChatbotWidget() {
     });
   };
 
+  // On mobile, fill the exact visible viewport above the keyboard (no 540px cap!).
+  const mobilePanelStyle = !isDesktop
+    ? { top: `${viewportOffsetTop}px`, height: `${viewportHeight}px` }
+    : undefined;
+
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <>
       {open && (
         <section
           ref={panelRef}
@@ -180,10 +194,10 @@ export function ChatbotWidget() {
           role="dialog"
           aria-modal="true"
           aria-label="buyKaro shopping assistant"
-          style={{ maxHeight: `min(540px, ${viewportHeight}px)` }}
-          className="chatbot-panel-animate fixed inset-0 z-50 flex flex-col overflow-hidden bg-[var(--bg)] sm:static sm:inset-auto sm:mb-3 sm:h-[520px] sm:w-[370px] sm:rounded-2xl sm:border sm:border-[var(--border)] sm:shadow-xl"
+          style={mobilePanelStyle}
+          className="chatbot-panel-animate fixed inset-x-0 z-50 flex w-full flex-col overflow-hidden bg-[var(--bg)] sm:inset-x-auto sm:bottom-20 sm:right-5 sm:h-[520px] sm:max-h-[calc(100dvh-7rem)] sm:w-[376px] sm:rounded-2xl sm:border sm:border-[var(--border)] sm:shadow-xl"
         >
-          <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+          <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
             <div>
               <h2 className="text-base font-medium text-[var(--text)]">buyKaro Assistant</h2>
               <p className="text-[11px] text-[var(--text-muted)]">Find items, prices, and stock</p>
@@ -192,7 +206,7 @@ export function ChatbotWidget() {
               type="button"
               onClick={() => closePanel()}
               aria-label="Close shopping assistant"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -286,7 +300,7 @@ export function ChatbotWidget() {
               sendMessage(input);
             }}
             aria-label="Send a message to the shopping assistant"
-            className="flex items-center gap-2 border-t border-[var(--border)] bg-[var(--surface)] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            className="flex shrink-0 items-center gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           >
             <input
               ref={inputRef}
@@ -299,13 +313,13 @@ export function ChatbotWidget() {
               aria-label="Chat message"
               autoComplete="off"
               enterKeyHint="send"
-              className="h-10 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] disabled:opacity-60"
+              className="h-10 min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] focus:border-[#ac6bd1] focus:outline-none focus:ring-2 focus:ring-[#ac6bd1]/25 focus-visible:outline-none disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
               aria-label="Send message"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#292923] bg-[#eacbf9] text-[#292923] hover:bg-[#dfb4f3] disabled:opacity-45"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#292923] bg-[#eacbf9] text-[#292923] hover:bg-[#dfb4f3] disabled:opacity-45"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -322,11 +336,11 @@ export function ChatbotWidget() {
         aria-controls="chatbot-panel"
         className={`${
           open ? "hidden sm:inline-flex" : "inline-flex"
-        } items-center gap-2 rounded-full border border-[#292923] bg-[#eacbf9] px-4 py-3 text-sm font-semibold text-[#292923] shadow-lg transition-transform hover:scale-[1.03] hover:bg-[#dfb4f3]`}
+        } fixed bottom-5 right-5 z-50 items-center gap-2 rounded-full border border-[#292923] bg-[#eacbf9] px-4 py-3 text-sm font-semibold text-[#292923] shadow-lg transition-transform hover:scale-[1.03] hover:bg-[#dfb4f3]`}
       >
         <MessageCircle className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
         <span>Ask buyKaro</span>
       </button>
-    </div>
+    </>
   );
 }

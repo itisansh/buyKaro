@@ -100,13 +100,13 @@ export function ProductDetailPage() {
         Back to collection
       </Link>
 
-      <section className="grid items-center gap-8 md:grid-cols-2 md:gap-14">
+      <section className="grid items-center gap-7 md:grid-cols-2 md:gap-14">
         <div className="overflow-hidden rounded-xl bg-[var(--surface-alt)]">
           <SafeImage
             src={product.image}
             alt={product.name}
             decoding="async"
-            className="h-[320px] w-full object-cover md:h-[460px]"
+            className="aspect-[4/3] w-full object-cover md:aspect-auto md:h-[460px]"
           />
         </div>
 
@@ -114,17 +114,17 @@ export function ProductDetailPage() {
           <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">
             {product.category}
           </span>
-          <h1 className="my-4 text-4xl leading-tight text-[var(--text)] md:text-5xl">
+          <h1 className="my-3 text-4xl leading-tight text-[var(--text)] md:my-4 md:text-5xl">
             {product.name}
           </h1>
           <p
             style={{ fontFamily: "var(--font-display)" }}
-            className="mb-4 text-3xl text-[var(--text)]"
+            className="mb-3 text-3xl text-[var(--text)] md:mb-4"
           >
             ₹{formatPrice(product.price)}
           </p>
           <p
-            className={`mb-6 text-sm font-medium ${
+            className={`mb-5 text-sm font-medium md:mb-6 ${
               outOfStock ? "text-[var(--danger-text)]" : "text-[var(--success-text)]"
             }`}
           >
@@ -134,7 +134,7 @@ export function ProductDetailPage() {
             type="button"
             disabled={outOfStock || busy}
             onClick={handleAdd}
-            className="min-w-[210px] rounded-md border border-[#292923] bg-[#eacbf9] px-6 py-3.5 text-sm font-semibold text-[#292923] transition-colors hover:bg-[#dfb4f3] disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-md border border-[#292923] bg-[#eacbf9] px-6 py-3.5 text-sm font-semibold text-[#292923] transition-colors hover:bg-[#dfb4f3] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[210px]"
           >
             {outOfStock ? "Out of stock" : busy ? "Adding..." : "Add to Cart"}
           </button>

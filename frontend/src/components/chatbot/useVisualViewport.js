@@ -1,15 +1,22 @@
 import { useEffect, useState } from "react";
 
+function readViewport() {
+  if (typeof window === "undefined") {
+    return { height: 720, offsetTop: 0, isDesktop: true };
+  }
+  const vv = window.visualViewport;
+  return {
+    height: Math.round(vv ? vv.height : window.innerHeight),
+    offsetTop: Math.round(vv ? vv.offsetTop : 0),
+    isDesktop: window.matchMedia("(min-width: 640px)").matches,
+  };
+}
+
 export function useVisualViewport() {
-  const [height, setHeight] = useState(() =>
-    typeof window !== "undefined" ? window.visualViewport?.height || window.innerHeight : 720,
-  );
+  const [viewport, setViewport] = useState(readViewport);
 
   useEffect(() => {
-    const sync = () => {
-      const next = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-      setHeight(Math.round(next));
-    };
+    const sync = () => setViewport(readViewport());
     const vv = window.visualViewport;
     if (vv) {
       vv.addEventListener("resize", sync);
@@ -25,5 +32,5 @@ export function useVisualViewport() {
     };
   }, []);
 
-  return height;
+  return viewport;
 }

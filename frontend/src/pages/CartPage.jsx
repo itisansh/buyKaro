@@ -282,16 +282,38 @@ export function CartPage() {
                         {isUnavailable ? "—" : `₹${formatPrice(item.price)}`}
                       </td>
                       <td className="px-5 py-4">
-                        <input
-                          type="number"
-                          min="1"
-                          max={Math.max(1, Number(item.stock) || 1)}
-                          value={item.quantity}
-                          disabled={isUnavailable || isOutOfStock || rowBusy || checkingOut}
-                          aria-label={`Quantity for ${item.name}`}
-                          onChange={(e) => handleQuantityChange(item.id, e.target.value)}
-                          className="h-9 w-20 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-sm text-[var(--text)] disabled:opacity-50"
-                        />
+                        <div className="inline-flex items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg)]">
+                          <button
+                            type="button"
+                            disabled={isUnavailable || isOutOfStock || rowBusy || checkingOut || item.quantity <= 1}
+                            aria-label={`Decrease quantity for ${item.name}`}
+                            onClick={() => handleQuantityChange(item.id, item.quantity - 1)}
+                            className="flex h-9 w-9 items-center justify-center text-base font-medium text-[var(--text)] hover:bg-[var(--surface-alt)] disabled:opacity-40"
+                          >
+                            −
+                          </button>
+                          <span
+                            aria-label={`Quantity for ${item.name}`}
+                            className="min-w-[2.25rem] px-2 text-center text-sm font-medium text-[var(--text)]"
+                          >
+                            {Number(item.quantity)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={
+                              isUnavailable ||
+                              isOutOfStock ||
+                              rowBusy ||
+                              checkingOut ||
+                              item.quantity >= Number(item.stock)
+                            }
+                            aria-label={`Increase quantity for ${item.name}`}
+                            onClick={() => handleQuantityChange(item.id, item.quantity + 1)}
+                            className="flex h-9 w-9 items-center justify-center text-base font-medium text-[var(--text)] hover:bg-[var(--surface-alt)] disabled:opacity-40"
+                          >
+                            +
+                          </button>
+                        </div>
                       </td>
                       <td className="px-5 py-4 font-medium text-[var(--text)]">
                         {isUnavailable ? "Unavailable" : `₹${formatPrice(subtotal)}`}

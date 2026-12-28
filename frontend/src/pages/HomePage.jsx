@@ -134,7 +134,7 @@ export function HomePage({ isShop = false }) {
             <SafeImage
               src={HERO_IMAGE}
               alt="A thoughtfully designed desk lamp"
-              className="h-full w-full object-cover mix-blend-multiply"
+              className="h-full w-full object-cover mix-blend-multiply dark:mix-blend-normal dark:opacity-90"
             />
             <span className="absolute bottom-5 left-6 bg-[#ffffef]/90 px-3 py-2 text-[9px] font-medium tracking-[0.15em] text-[#292923]">
               GOOD FINDS. GREAT POSSIBILITIES.

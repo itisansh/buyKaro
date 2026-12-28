@@ -4,7 +4,11 @@ export const FALLBACK_IMAGE =
 export function formatPrice(val) {
   const num = Number(val);
   if (!Number.isFinite(num)) return "0";
-  return num.toFixed(2).replace(/\.00$/, "");
+  const hasDecimals = Math.abs(num - Math.trunc(num)) > 1e-9;
+  return num.toLocaleString("en-IN", {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: hasDecimals ? 2 : 0,
+  });
 }
 
 export function safeImageUrl(value, fallback = FALLBACK_IMAGE) {

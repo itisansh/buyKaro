@@ -27,9 +27,9 @@ async function handleChat(req, res) {
     getCatalogNames(),
   ]);
   const aiReply = await askOpenRouter(message, safeHistory, matchedProducts, { catalogNames });
-  const reply = aiReply || await buildFallbackReply(matchedProducts);
+  const reply = aiReply || await buildFallbackReply(matchedProducts, undefined, message);
 
-  return res.json({ ok: true, reply, products: matchedProducts });
+  return res.json({ ok: true, reply, products: matchedProducts, source: aiReply ? "ai" : "fallback" });
 }
 
 export { handleChat };

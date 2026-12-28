@@ -9,7 +9,10 @@ async function askOpenRouter(
 ) {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   const model = process.env.OPENROUTER_MODEL?.trim();
-  if (!apiKey || !model) return null;
+  if (!apiKey || !model) {
+    console.warn("OpenRouter skipped: OPENROUTER_API_KEY or OPENROUTER_MODEL is missing.");
+    return null;
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), OPENROUTER_TIMEOUT_MS);
@@ -37,9 +40,8 @@ async function askOpenRouter(
       },
       body: JSON.stringify({
         model,
-        temperature: 0.1,
-        max_tokens: 180,
-        reasoning: { enabled: false },
+        temperature: 0.2,
+        max_tokens: 260,
         messages: [
           { role: "system", content: systemContent },
           ...safeHistory,
@@ -50,7 +52,8 @@ async function askOpenRouter(
     });
 
     if (!response.ok) {
-      console.error("OpenRouter API error:", response.status);
+      const errText = await response.text().catch(() => "");
+      console.error("OpenRouter API error:", response.status, errText.slice(0, 250));
       return null;
     }
 
@@ -60,7 +63,11 @@ async function askOpenRouter(
       console.error("OpenRouter returned empty content (finish_reason:", data?.choices?.[0]?.finish_reason, ")");
       return null;
     }
-    return cleanAiReply(content, matchedProducts, message, catalogNames);
+    const cleaned = cleanAiReply(content, matchedProducts, message, catalogNames);
+    if (!cleaned) {
+      console.warn("OpenRouter reply rejected by guardrail:", content.slice(0, 200));
+    }
+    return cleaned;
   } catch (err) {
     console.error("OpenRouter request failed:", err?.name === "AbortError" ? "timeout" : err?.message);
     return null;

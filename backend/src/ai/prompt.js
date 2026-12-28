@@ -33,7 +33,7 @@ User: what is the weather today
 Assistant: I can only help with shopping on buyKaro \u2014 tell me a product, category, or budget and I'll find it for you.`;
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
-const OPENROUTER_TIMEOUT_MS = 8000;
+const OPENROUTER_TIMEOUT_MS = 15000;
 const MAX_MESSAGE_LENGTH = 500;
 const MAX_HISTORY_ITEMS = 6;
 const MAX_MATCHED_PRODUCTS = 5;
