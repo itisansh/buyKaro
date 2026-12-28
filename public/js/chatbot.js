@@ -92,6 +92,8 @@ function initChatbot() {
   input.placeholder = "Ask e.g. 'mouse under 1000'";
   input.setAttribute("aria-label", "Chat message");
   input.autocomplete = "off";
+  input.enterKeyHint = "send";
+  input.setAttribute("autocapitalize", "sentences");
 
   const sendBtn = createEl("button", "chatbot-send-btn", "Send");
   sendBtn.type = "submit";
@@ -141,18 +143,66 @@ function initChatbot() {
     );
   }
 
+  // --- Mobile keyboard / visual-viewport handling -------------------------
+  // The on-screen keyboard shrinks the visual viewport but not always the
+  // layout viewport, which used to push the panel header off-screen. Track
+  // the real visible height in a CSS variable the panel sizes itself from.
+  function syncVisualViewport() {
+    const vv = window.visualViewport;
+    const height = vv ? vv.height : window.innerHeight;
+    document.documentElement.style.setProperty("--chat-vh", `${Math.round(height)}px`);
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncVisualViewport);
+    window.visualViewport.addEventListener("scroll", syncVisualViewport);
+  }
+  syncVisualViewport();
+
+  // --- Back-button handling -------------------------------------------------
+  // Opening the chat pushes a history entry, so Android/browser Back closes
+  // the chat instead of leaving the site. Closing from the UI consumes that
+  // entry again so Back afterwards behaves normally.
+  let historyEntryPushed = false;
+
   function openPanel() {
+    if (!panel.hidden) return;
     panel.hidden = false;
+    widget.classList.add("chatbot-open");
+    document.documentElement.classList.add("chatbot-open");
     toggleBtn.setAttribute("aria-expanded", "true");
     ensureWelcome();
-    input.focus();
+    syncVisualViewport();
+    scrollToBottom();
+    if (!historyEntryPushed) {
+      history.pushState({ buykaroChatbot: true }, "");
+      historyEntryPushed = true;
+    }
+    // Only autofocus where there is a real keyboard. On phones, opening the
+    // chat should show the conversation first; the keyboard appears when the
+    // user taps the input, and the panel then resizes above it.
+    if (window.matchMedia("(min-width: 601px) and (pointer: fine)").matches) {
+      input.focus({ preventScroll: true });
+    }
   }
 
-  function closePanel() {
+  function closePanel({ fromPopState = false } = {}) {
+    if (panel.hidden) return;
     panel.hidden = true;
+    widget.classList.remove("chatbot-open");
+    document.documentElement.classList.remove("chatbot-open");
     toggleBtn.setAttribute("aria-expanded", "false");
-    toggleBtn.focus();
+    if (historyEntryPushed && !fromPopState) {
+      historyEntryPushed = false;
+      history.back();
+    } else if (fromPopState) {
+      historyEntryPushed = false;
+    }
+    toggleBtn.focus({ preventScroll: true });
   }
+
+  window.addEventListener("popstate", () => {
+    if (!panel.hidden) closePanel({ fromPopState: true });
+  });
 
   async function sendMessage(rawText, isRetry = false, retryHistory = null) {
     const text = rawText.trim();
@@ -180,7 +230,9 @@ function initChatbot() {
     isSending = false;
     sendBtn.disabled = false;
     input.disabled = false;
-    input.focus();
+    input.focus({ preventScroll: true });
+    syncVisualViewport();
+    scrollToBottom();
 
     if (!res.ok) {
       appendError(res.message || "Could not get a reply right now.", text, requestHistory);

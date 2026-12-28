@@ -2252,3 +2252,133 @@ body {
     min-height: 44px;
   }
 }
+
+/* =========================================================
+   Chatbot: animated toggle, bottom-sheet panel on mobile
+   The panel sizes from --chat-vh (the visual viewport height,
+   set in chatbot.js) so the on-screen keyboard shrinks the
+   sheet instead of pushing its header off-screen.
+========================================================= */
+
+@keyframes chatbot-toggle-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.92); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes chatbot-toggle-pulse {
+  0%   { box-shadow: var(--shadow-md), 0 0 0 0 rgba(234, 203, 249, 0.55); }
+  70%  { box-shadow: var(--shadow-md), 0 0 0 14px rgba(234, 203, 249, 0); }
+  100% { box-shadow: var(--shadow-md), 0 0 0 0 rgba(234, 203, 249, 0); }
+}
+
+@keyframes chatbot-icon-wiggle {
+  0%, 82%, 100% { transform: rotate(0deg); }
+  86% { transform: rotate(-10deg); }
+  90% { transform: rotate(8deg); }
+  94% { transform: rotate(-5deg); }
+}
+
+@keyframes chatbot-panel-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.chatbot-toggle {
+  animation:
+    chatbot-toggle-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both,
+    chatbot-toggle-pulse 2.6s ease-out 0.6s infinite;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chatbot-toggle svg {
+  animation: chatbot-icon-wiggle 4.5s ease-in-out 1.2s infinite;
+  transform-origin: 50% 85%;
+}
+
+.chatbot-toggle:hover {
+  transform: translateY(-2px);
+}
+
+.chatbot-toggle:active {
+  transform: scale(0.96);
+}
+
+/* Stop attracting attention while the chat is open. */
+.chatbot-widget.chatbot-open .chatbot-toggle,
+.chatbot-widget.chatbot-open .chatbot-toggle svg {
+  animation: none;
+}
+
+.chatbot-panel {
+  animation: chatbot-panel-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: bottom right;
+}
+
+.chatbot-header,
+.chatbot-form {
+  flex-shrink: 0;
+}
+
+.chatbot-messages {
+  min-height: 0;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 600px) {
+  /* Lock the page behind the sheet so it can't scroll or jump
+     when the keyboard opens. */
+  html.chatbot-open,
+  html.chatbot-open body {
+    overflow: hidden;
+  }
+
+  .chatbot-widget {
+    right: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    left: auto;
+  }
+
+  /* Open state: full-width bottom sheet anchored to the bottom of
+     the *visible* viewport, above the keyboard. */
+  .chatbot-widget.chatbot-open {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    gap: 0;
+  }
+
+  .chatbot-widget.chatbot-open .chatbot-panel {
+    width: 100%;
+    height: min(88dvh, calc(var(--chat-vh, 100dvh) - 10px));
+    max-height: calc(var(--chat-vh, 100dvh) - 10px);
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+    transform-origin: bottom center;
+  }
+
+  /* The toggle would float over the sheet/keyboard; the header
+     close button (and Back) dismiss it instead. */
+  .chatbot-widget.chatbot-open .chatbot-toggle {
+    display: none;
+  }
+
+  .chatbot-form {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chatbot-toggle,
+  .chatbot-toggle svg,
+  .chatbot-panel {
+    animation: none;
+  }
+
+  .chatbot-toggle {
+    transition: none;
+  }
+}
