@@ -11,7 +11,7 @@ function getProductId() {
 
 async function loadProduct() {
   const id = getProductId();
-  const res = await apiRequest(`/products/${id}`);
+  const res = await apiRequest(`/products/${encodeURIComponent(id)}`);
   const container = document.getElementById("product-detail");
 
   if (!res.ok || !res.productObj) {
@@ -31,24 +31,32 @@ async function loadProduct() {
 
   document
     .getElementById("add-to-cart-btn")
-    .addEventListener("click", () => addToCart(p.id));
+    .addEventListener("click", (e) => addToCart(p.id, e.currentTarget));
 }
 
-async function addToCart(itemId) {
-  const res = await apiRequest("/cart/add", "POST", { itemId: Number(itemId) });
+async function addToCart(itemId, button = null) {
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
+  let redirecting = false;
+  try {
+    const res = await apiRequest("/cart/add", "POST", { itemId: Number(itemId) });
 
-  if (res.status === 401) {
-    showToast("Please login to add items to your cart.", "info");
-    setTimeout(() => {
-      window.location.href = "/login";
-    }, 700);
-    return;
-  }
+    if (res.status === 401) {
+      redirecting = true;
+      showToast("Please login to add items to your cart.", "info");
+      setTimeout(() => {
+        window.location.href = "/login";
+      }, 700);
+      return;
+    }
 
-  if (res.ok) {
-    showToast("Added to cart.", "success");
-  } else {
-    showToast(res.message || "Could not add to cart.", "error");
+    if (res.ok) {
+      showToast("Added to cart.", "success");
+    } else {
+      showToast(res.message || "Could not add to cart.", "error");
+    }
+  } finally {
+    if (button && !redirecting) button.disabled = false;
   }
 }
 

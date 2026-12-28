@@ -12,6 +12,7 @@ docs
 .aws/
 .codex/
 .agents/
+.mongodb-data/
 
 *.log
 coverage/

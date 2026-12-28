@@ -8,6 +8,12 @@ const STATUS_LABELS = {
   failed: "Payment failed",
 };
 
+function formatPrice(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return "0";
+  return num.toFixed(2).replace(/\.00$/, "");
+}
+
 async function loadOrders() {
   const res = await apiRequest("/orders");
   const container = document.getElementById("orders-list");
@@ -47,13 +53,14 @@ async function loadOrders() {
         </div>
         <button class="order-detail-btn btn-secondary" data-id="${Number(order.id)}">View order details ↗</button>
       </div>
-      <p>Total: ₹${escapeHtml(order.total)}</p>
+      <p class="order-meta order-detail-summary" aria-live="polite" hidden></p>
+      <p>Total: ₹${escapeHtml(formatPrice(order.total))}</p>
       ${paymentMeta}
       <ul>
         ${order.items
           .map(
             (item) =>
-              `<li>${escapeHtml(item.name)} x ${Number(item.quantity)} — ₹${escapeHtml(item.price * item.quantity)}</li>`,
+              `<li>${escapeHtml(item.name)} x ${Number(item.quantity)} — ₹${escapeHtml(formatPrice(item.price * item.quantity))}</li>`,
           )
           .join("")}
       </ul>
@@ -69,10 +76,24 @@ document.addEventListener("DOMContentLoaded", loadOrders);
 document.addEventListener("click", async (event) => {
   const button = event.target.closest(".order-detail-btn");
   if (!button) return;
+  const card = button.closest(".order-card");
+  const detailEl = card?.querySelector(".order-detail-summary");
   button.disabled = true;
-  const res = await apiRequest(`/orders/${button.dataset.id}`);
+  const res = await apiRequest(`/orders/${encodeURIComponent(button.dataset.id)}`);
+  if (res.status === 401) {
+    window.location.href = "/login";
+    return;
+  }
   button.disabled = false;
-  if (!res.ok) { button.textContent = res.message || "Try again"; return; }
+  if (!detailEl) return;
+  detailEl.hidden = false;
+  if (!res.ok) {
+    detailEl.classList.add("order-meta-error");
+    detailEl.textContent = res.message || "Could not load order details. Try again.";
+    return;
+  }
+  detailEl.classList.remove("order-meta-error");
   const statusLabel = STATUS_LABELS[res.order.status] || "Pending payment";
-  button.textContent = `Order #${res.order.id} · ${statusLabel} · ${res.order.items.reduce((n, item) => n + item.quantity, 0)} items · ₹${res.order.total}`;
+  const itemCount = res.order.items.reduce((n, item) => n + item.quantity, 0);
+  detailEl.textContent = `Order #${res.order.id} · ${statusLabel} · ${itemCount} ${itemCount === 1 ? "item" : "items"} · ₹${formatPrice(res.order.total)}`;
 });

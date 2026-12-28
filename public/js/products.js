@@ -15,17 +15,27 @@ async function loadProducts(page = 1) {
   const minPrice = document.getElementById("min-price").value;
   const maxPrice = document.getElementById("max-price").value;
 
-  let query = `?page=${page}&limit=${limit}`;
+  let query = `?page=${encodeURIComponent(page)}&limit=${encodeURIComponent(limit)}`;
   if (search) query += `&search=${encodeURIComponent(search)}`;
-  if (sort) query += `&sort=${sort}`;
+  if (sort) query += `&sort=${encodeURIComponent(sort)}`;
   if (category) query += `&category=${encodeURIComponent(category)}`;
-  if (minPrice) query += `&minPrice=${minPrice}`;
-  if (maxPrice) query += `&maxPrice=${maxPrice}`;
+  if (minPrice) query += `&minPrice=${encodeURIComponent(minPrice)}`;
+  if (maxPrice) query += `&maxPrice=${encodeURIComponent(maxPrice)}`;
 
   const res = await apiRequest(`/products${query}`);
   const list = document.getElementById("product-list");
 
-  if (!res.ok) { showToast(res.message || "Could not load products.", "error"); return; }
+  if (!res.ok) {
+    currentPage = 1;
+    list.innerHTML = `
+      <div id="no-results" class="empty-state" style="display:flex; grid-column: 1 / -1;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 15.5h.01"/></svg>
+        <p>${escapeHtml(res.message || "Could not load products.")}</p>
+      </div>`;
+    updatePaginationButtons(1, 0, 0);
+    showToast(res.message || "Could not load products.", "error");
+    return;
+  }
   if (!res.productArray || res.productArray.length === 0) {
     list.innerHTML = `
       <div id="no-results" class="empty-state" style="display:flex; grid-column: 1 / -1;">
@@ -53,33 +63,46 @@ async function loadProducts(page = 1) {
     .join("");
 
   document.querySelectorAll(".add-cart-btn").forEach((btn) => {
-    btn.addEventListener("click", () => addToCart(btn.dataset.id));
+    btn.addEventListener("click", () => addToCart(btn.dataset.id, btn));
   });
 
   updatePaginationButtons(page, res.productArray.length, res.totalPages);
 }
 
 function updatePaginationButtons(page, resultCount, totalPages = 0) {
-  document.getElementById("page-label").textContent = `Page ${page}`;
-  document.getElementById("prev-btn").disabled = page <= 1;
-  document.getElementById("next-btn").disabled = page >= totalPages;
+  const pagination = document.querySelector(".pagination");
+  const pageLabel = document.getElementById("page-label");
+  const prevBtn = document.getElementById("prev-btn");
+  const nextBtn = document.getElementById("next-btn");
+  if (pagination) pagination.style.display = totalPages > 0 ? "" : "none";
+  if (pageLabel) pageLabel.textContent = `Page ${page}`;
+  if (prevBtn) prevBtn.disabled = page <= 1 || totalPages <= 0;
+  if (nextBtn) nextBtn.disabled = page >= totalPages || totalPages <= 0;
 }
 
-async function addToCart(itemId) {
-  const res = await apiRequest("/cart/add", "POST", { itemId: Number(itemId) });
+async function addToCart(itemId, button = null) {
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
+  let redirecting = false;
+  try {
+    const res = await apiRequest("/cart/add", "POST", { itemId: Number(itemId) });
 
-  if (res.status === 401) {
-    showToast("Please login to add items to your cart.", "info");
-    setTimeout(() => {
-      window.location.href = "/login";
-    }, 700);
-    return;
-  }
+    if (res.status === 401) {
+      redirecting = true;
+      showToast("Please login to add items to your cart.", "info");
+      setTimeout(() => {
+        window.location.href = "/login";
+      }, 700);
+      return;
+    }
 
-  if (res.ok) {
-    showToast("Added to cart.", "success");
-  } else {
-    showToast(res.message || "Could not add to cart.", "error");
+    if (res.ok) {
+      showToast("Added to cart.", "success");
+    } else {
+      showToast(res.message || "Could not add to cart.", "error");
+    }
+  } finally {
+    if (button && !redirecting) button.disabled = false;
   }
 }
 

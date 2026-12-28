@@ -36,44 +36,64 @@ async function checkAuth() {
   const isAdmin = Boolean(res.ok && res.userWithoutPassword?.role === "admin");
 
   if (res.ok && res.userWithoutPassword) {
-    authLinks.style.display = "none";
-    userInfo.style.display = "inline-flex";
-    userEmailSpan.textContent = res.userWithoutPassword.email;
+    if (authLinks) authLinks.style.display = "none";
+    if (userInfo) userInfo.style.display = "inline-flex";
+    if (userEmailSpan) userEmailSpan.textContent = res.userWithoutPassword.email;
   } else {
-    authLinks.style.display = "inline-flex";
-    userInfo.style.display = "none";
+    if (authLinks) authLinks.style.display = "inline-flex";
+    if (userInfo) userInfo.style.display = "none";
   }
   syncAdminLink(isAdmin);
   return res.ok;
 }
 
 async function handleLogin() {
+  const loginBtn = document.getElementById("login-btn");
+  if (loginBtn?.disabled) return;
+
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
   const errorBox = document.getElementById("login-error");
   errorBox.style.display = "none";
 
-  const res = await apiRequest("/auth/login", "POST", { email, password });
-  if (res.ok) {
-    window.location.href = "/home";
-  } else {
-    document.getElementById("login-error-text").textContent = res.message || "Login failed.";
-    errorBox.style.display = "flex";
+  if (loginBtn) loginBtn.disabled = true;
+  let redirecting = false;
+  try {
+    const res = await apiRequest("/auth/login", "POST", { email, password });
+    if (res.ok) {
+      redirecting = true;
+      window.location.href = "/home";
+    } else {
+      document.getElementById("login-error-text").textContent = res.message || "Login failed.";
+      errorBox.style.display = "flex";
+    }
+  } finally {
+    if (loginBtn && !redirecting) loginBtn.disabled = false;
   }
 }
 
 async function handleSignup() {
+  const signupBtn = document.getElementById("signup-btn");
+  if (signupBtn?.disabled) return;
+
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
   const errorBox = document.getElementById("signup-error");
   errorBox.style.display = "none";
 
-  const res = await apiRequest("/auth/signup", "POST", { email, password });
-  if (res.ok) {
-    window.location.href = "/login";
-  } else {
-    document.getElementById("signup-error-text").textContent = res.message || "Signup failed.";
-    errorBox.style.display = "flex";
+  if (signupBtn) signupBtn.disabled = true;
+  let redirecting = false;
+  try {
+    const res = await apiRequest("/auth/signup", "POST", { email, password });
+    if (res.ok) {
+      redirecting = true;
+      window.location.href = "/login";
+    } else {
+      document.getElementById("signup-error-text").textContent = res.message || "Signup failed.";
+      errorBox.style.display = "flex";
+    }
+  } finally {
+    if (signupBtn && !redirecting) signupBtn.disabled = false;
   }
 }
 
@@ -106,11 +126,27 @@ document.addEventListener("DOMContentLoaded", () => {
   const logoutBtn = document.getElementById("logout-btn");
   if (logoutBtn) logoutBtn.addEventListener("click", handleLogout);
 
+  const loginForm = document.getElementById("login-form");
   const loginBtn = document.getElementById("login-btn");
-  if (loginBtn) loginBtn.addEventListener("click", handleLogin);
+  if (loginForm) {
+    loginForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      handleLogin();
+    });
+  } else if (loginBtn) {
+    loginBtn.addEventListener("click", handleLogin);
+  }
 
+  const signupForm = document.getElementById("signup-form");
   const signupBtn = document.getElementById("signup-btn");
-  if (signupBtn) signupBtn.addEventListener("click", handleSignup);
+  if (signupForm) {
+    signupForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      handleSignup();
+    });
+  } else if (signupBtn) {
+    signupBtn.addEventListener("click", handleSignup);
+  }
 
   // Hamburger menu — toggles the nav open/closed on small screens
   const hamburgerBtn = document.getElementById("hamburger-btn");

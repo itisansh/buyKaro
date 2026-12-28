@@ -136,6 +136,14 @@ function setBusy(nextBusy) {
   });
 }
 
+function showAccessDenied(message) {
+  document.getElementById("admin-workspace").hidden = true;
+  const denied = document.getElementById("admin-access-denied");
+  denied.style.display = "flex";
+  document.getElementById("admin-access-message").textContent =
+    message || "Admin access is required to manage products.";
+}
+
 async function loadAdminProducts() {
   const loading = document.getElementById("admin-loading");
   loading.hidden = false;
@@ -149,11 +157,7 @@ async function loadAdminProducts() {
   }
 
   if (res.status === 403) {
-    document.getElementById("admin-workspace").hidden = true;
-    const denied = document.getElementById("admin-access-denied");
-    denied.style.display = "flex";
-    document.getElementById("admin-access-message").textContent =
-      res.message || "Admin access is required to manage products.";
+    showAccessDenied(res.message);
     return;
   }
 
@@ -192,7 +196,7 @@ async function handleSubmit(event) {
   showFormError("");
   setBusy(true);
 
-  const endpoint = editingId ? `/admin/products/${editingId}` : "/admin/products";
+  const endpoint = editingId ? `/admin/products/${encodeURIComponent(editingId)}` : "/admin/products";
   const method = editingId ? "PUT" : "POST";
   const res = await apiRequest(endpoint, method, { name, category, price, stock, image });
 
@@ -200,6 +204,11 @@ async function handleSubmit(event) {
 
   if (res.status === 401) {
     window.location.href = "/login";
+    return;
+  }
+
+  if (res.status === 403) {
+    showAccessDenied(res.message);
     return;
   }
 
@@ -220,11 +229,16 @@ async function handleDelete(product) {
   if (!window.confirm(`Delete "${product.name}"? This cannot be undone.`)) return;
 
   setBusy(true);
-  const res = await apiRequest(`/admin/products/${product.id}`, "DELETE");
+  const res = await apiRequest(`/admin/products/${encodeURIComponent(product.id)}`, "DELETE");
   setBusy(false);
 
   if (res.status === 401) {
     window.location.href = "/login";
+    return;
+  }
+
+  if (res.status === 403) {
+    showAccessDenied(res.message);
     return;
   }
 

@@ -2,6 +2,12 @@ import { apiRequest } from "./api.js";
 import { showToast } from "./toast.js";
 import { escapeHtml } from "./escape.js";
 
+function formatPrice(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return "0";
+  return num.toFixed(2).replace(/\.00$/, "");
+}
+
 async function loadCart() {
   const res = await apiRequest("/cart");
   const tbody = document.getElementById("cart-items");
@@ -10,17 +16,17 @@ async function loadCart() {
 
   if (res.status === 401) {
     window.location.href = "/login";
-    return;
+    return false;
   }
 
-  if (!res.ok) { showToast(res.message || "Could not load your cart.", "error"); return; }
+  if (!res.ok) { showToast(res.message || "Could not load your cart.", "error"); return false; }
   const checkoutBtn = document.getElementById("checkout-btn");
   if (!res.cart || res.cart.length === 0) {
     checkoutBtn.disabled = true;
     tbody.innerHTML = "";
     emptyMsg.style.display = "flex";
     totalSpan.textContent = "0";
-    return;
+    return true;
   }
 
   emptyMsg.style.display = "none";
@@ -45,19 +51,19 @@ async function loadCart() {
       return `
       <tr class="${isUnavailable ? "cart-row-unavailable" : ""}">
         <td data-label="Product">${escapeHtml(item.name)}${statusNote}</td>
-        <td data-label="Price">${isUnavailable ? "—" : `₹${escapeHtml(item.price)}`}</td>
+        <td data-label="Price">${isUnavailable ? "—" : `₹${escapeHtml(formatPrice(item.price))}`}</td>
         <td data-label="Quantity">
           <input type="number" class="qty-input" data-id="${Number(item.id)}"
                  value="${Number(item.quantity)}" min="1" max="${Math.max(1, Number(item.stock) || 1)}" ${isUnavailable || isOutOfStock ? "disabled" : ""}>
         </td>
-        <td data-label="Subtotal">${isUnavailable ? "Unavailable" : `₹${subtotal}`}</td>
+        <td data-label="Subtotal">${isUnavailable ? "Unavailable" : `₹${formatPrice(subtotal)}`}</td>
         <td data-label=""><button class="remove-btn" data-id="${Number(item.id)}">Remove</button></td>
       </tr>
     `;
     })
     .join("");
 
-  totalSpan.textContent = total;
+  totalSpan.textContent = formatPrice(total);
   checkoutBtn.disabled = hasIssues;
 
   document.querySelectorAll(".qty-input").forEach((input) => {
@@ -69,6 +75,7 @@ async function loadCart() {
   document.querySelectorAll(".remove-btn").forEach((btn) => {
     btn.addEventListener("click", () => removeItem(btn.dataset.id));
   });
+  return true;
 }
 
 async function updateQuantity(itemId, quantity) {
@@ -112,8 +119,8 @@ async function checkout() {
 
   if (!res.ok) {
     showToast(res.message || "Could not start payment.", "error");
-    button.disabled = false;
-    loadCart();
+    const loaded = await loadCart();
+    if (!loaded) button.disabled = false;
     return;
   }
 
@@ -124,53 +131,62 @@ async function checkout() {
     return;
   }
 
-  let handled = false;
-  const rzp = new window.Razorpay({
-    key: res.keyId,
-    amount: res.razorpayOrder.amount,
-    currency: res.razorpayOrder.currency,
-    name: "buyKaro.",
-    description: `Order #${res.orderObj.id}`,
-    order_id: res.razorpayOrder.id,
-    theme: { color: "#292923" },
-    handler: async (paymentResponse) => {
-      handled = true;
-      const verifyRes = await apiRequest("/orders/razorpay/verify", "POST", {
-        razorpay_order_id: paymentResponse.razorpay_order_id,
-        razorpay_payment_id: paymentResponse.razorpay_payment_id,
-        razorpay_signature: paymentResponse.razorpay_signature,
-      });
+  let paymentCompleted = false;
+  let paymentFailed = false;
+  try {
+    const rzp = new window.Razorpay({
+      key: res.keyId,
+      amount: res.razorpayOrder.amount,
+      currency: res.razorpayOrder.currency,
+      name: "buyKaro.",
+      description: `Order #${res.orderObj.id}`,
+      order_id: res.razorpayOrder.id,
+      theme: { color: "#292923" },
+      handler: async (paymentResponse) => {
+        paymentCompleted = true;
+        const verifyRes = await apiRequest("/orders/razorpay/verify", "POST", {
+          razorpay_order_id: paymentResponse.razorpay_order_id,
+          razorpay_payment_id: paymentResponse.razorpay_payment_id,
+          razorpay_signature: paymentResponse.razorpay_signature,
+        });
 
-      if (verifyRes.ok) {
-        showToast(verifyRes.message || "Payment verified! Order placed successfully.", "success");
-        setTimeout(() => {
-          window.location.href = "/orders";
-        }, 700);
-      } else {
-        showToast(verifyRes.message || "Payment verification failed. Your cart is intact.", "error");
-        button.disabled = false;
-        loadCart();
-      }
-    },
-    modal: {
-      ondismiss: async () => {
-        if (handled) return;
-        await markPaymentFailed(res.razorpayOrder.id, "Payment cancelled by user.");
-        showToast("Payment cancelled. Your cart is still intact.", "info");
-        button.disabled = false;
+        if (verifyRes.ok) {
+          showToast(verifyRes.message || "Payment verified! Order placed successfully.", "success");
+          setTimeout(() => {
+            window.location.href = "/orders";
+          }, 700);
+        } else {
+          showToast(verifyRes.message || "Payment verification failed. Your cart is intact.", "error");
+          const loaded = await loadCart();
+          if (!loaded) button.disabled = false;
+        }
       },
-    },
-  });
+      modal: {
+        ondismiss: async () => {
+          if (paymentCompleted) return;
+          if (!paymentFailed) {
+            await markPaymentFailed(res.razorpayOrder.id, "Payment cancelled by user.");
+            showToast("Payment cancelled. Your cart is still intact.", "info");
+          }
+          button.disabled = false;
+        },
+      },
+    });
 
-  rzp.on("payment.failed", async (resp) => {
-    handled = true;
-    const reason = resp?.error?.description || "Payment failed.";
-    await markPaymentFailed(res.razorpayOrder.id, reason);
-    showToast(`Payment failed: ${reason} Your cart is still intact.`, "error");
+    rzp.on("payment.failed", async (resp) => {
+      if (paymentCompleted) return;
+      paymentFailed = true;
+      const reason = resp?.error?.description || "Payment failed.";
+      await markPaymentFailed(res.razorpayOrder.id, reason);
+      showToast(`Payment failed: ${reason} Close the payment window to try again.`, "error");
+    });
+
+    rzp.open();
+  } catch (err) {
+    await markPaymentFailed(res.razorpayOrder?.id, err?.message || "Could not open Razorpay Checkout.");
+    showToast("Could not open Razorpay Checkout. Your cart is still intact — please try again.", "error");
     button.disabled = false;
-  });
-
-  rzp.open();
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {

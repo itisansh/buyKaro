@@ -119,14 +119,14 @@ function initChatbot() {
     return bubble;
   }
 
-  function appendError(errorText, retryMessage) {
+  function appendError(errorText, retryMessage, retryHistory = []) {
     const bubble = createEl("div", "chatbot-message chatbot-message-error");
     bubble.appendChild(createEl("p", "chatbot-message-text", errorText));
     const retryBtn = createEl("button", "chatbot-retry-btn btn-secondary", "Retry");
     retryBtn.type = "button";
     retryBtn.addEventListener("click", () => {
       bubble.remove();
-      sendMessage(retryMessage, true);
+      sendMessage(retryMessage, true, retryHistory);
     });
     bubble.appendChild(retryBtn);
     messages.appendChild(bubble);
@@ -154,11 +154,12 @@ function initChatbot() {
     toggleBtn.focus();
   }
 
-  async function sendMessage(rawText, isRetry = false) {
+  async function sendMessage(rawText, isRetry = false, retryHistory = null) {
     const text = rawText.trim();
     if (!text || isSending) return;
+    const requestHistory = Array.isArray(retryHistory) ? retryHistory.slice() : history.slice();
     if (text.length > MAX_MESSAGE_LENGTH) {
-      appendError(`Keep your message under ${MAX_MESSAGE_LENGTH} characters.`, text.slice(0, MAX_MESSAGE_LENGTH));
+      appendError(`Keep your message under ${MAX_MESSAGE_LENGTH} characters.`, text.slice(0, MAX_MESSAGE_LENGTH), requestHistory);
       return;
     }
 
@@ -173,7 +174,7 @@ function initChatbot() {
     const loadingBubble = appendMessage("assistant", "Thinking...");
     loadingBubble.classList.add("chatbot-message-loading");
 
-    const res = await apiRequest("/chat", "POST", { message: text, history });
+    const res = await apiRequest("/chat", "POST", { message: text, history: requestHistory });
 
     loadingBubble.remove();
     isSending = false;
@@ -182,7 +183,7 @@ function initChatbot() {
     input.focus();
 
     if (!res.ok) {
-      appendError(res.message || "Could not get a reply right now.", text);
+      appendError(res.message || "Could not get a reply right now.", text, requestHistory);
       return;
     }
 

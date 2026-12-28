@@ -1288,7 +1288,7 @@ tbody tr:last-child td {
   --bg:#ffffef; --bg-solid:#ffffef; --surface:#fffff7; --surface-alt:#f0f0e3; --surface-hover:#e8e5d8;
   --text:#23231f; --text-muted:#69695e; --text-faint:#77776b;
   --primary:#292923; --primary-dark:#292923; --primary-light:#eed8fc;
-  --accent:#d9aff1; --accent-light:#f1e2fa; --mint-light:#efdfF8;
+  --accent:#d9aff1; --accent-light:#f1e2fa; --mint-light:#efdff8;
   --border:#dedecf; --border-soft:#e8e8db;
   --font-display:Georgia,'Times New Roman',serif;
   --shadow-sm:none; --shadow-md:0 8px 24px #2929230a;

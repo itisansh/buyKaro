@@ -1,4 +1,9 @@
-const products = [
+import bcrypt from "bcrypt";
+import User from "../models/user.model.js";
+import Product from "../models/product.model.js";
+import { ensureCounterAtLeast } from "../models/counter.model.js";
+
+const DEFAULT_PRODUCTS = [
   {
     id: 1,
     name: "Wireless Mouse",
@@ -201,10 +206,38 @@ const products = [
   },
 ];
 
-let productIdCount = products.reduce((max, product) => Math.max(max, product.id), 0) + 1;
+const DEMO_USERS = [
+  { id: 1, email: "admin", password: "password", role: "admin" },
+  { id: 2, email: "user@buykaro.demo", password: "user123", role: "user" },
+];
 
-export function incrementProductIdCount() {
-  productIdCount++;
+async function seedDatabase() {
+  if ((await Product.countDocuments()) === 0) {
+    await Product.insertMany(DEFAULT_PRODUCTS);
+  }
+
+  for (const demo of DEMO_USERS) {
+    const exists = await User.exists({ email: demo.email });
+    if (exists) continue;
+
+    const hashedPassword = await bcrypt.hash(demo.password, 10);
+    await User.create({
+      id: demo.id,
+      email: demo.email,
+      password: hashedPassword,
+      role: demo.role,
+      cart: [],
+    });
+  }
+
+  const highestProduct = await Product.findOne().sort({ id: -1 }).select("id").lean();
+  const highestUser = await User.findOne().sort({ id: -1 }).select("id").lean();
+
+  const maxProductId = Math.max(20, highestProduct?.id ?? 0);
+  const maxUserId = Math.max(2, highestUser?.id ?? 0);
+
+  await ensureCounterAtLeast("product", maxProductId);
+  await ensureCounterAtLeast("user", maxUserId);
 }
 
-export { products, productIdCount };
+export { DEFAULT_PRODUCTS, seedDatabase };

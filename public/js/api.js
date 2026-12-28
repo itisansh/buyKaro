@@ -14,10 +14,31 @@ async function apiRequest(endpoint, method = "GET", body = null) {
   }
 
   try {
-  const res = await fetch(`${BASE_URL}${endpoint}`, options);
-  const data = await res.json();
-  return { status: res.status, ...data };
-  } catch { return { ok: false, status: 0, message: "Could not connect. Please try again." }; }
+    const res = await fetch(`${BASE_URL}${endpoint}`, options);
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json") && !contentType.includes("+json")) {
+      return {
+        ok: false,
+        status: res.status,
+        message: `Request failed (${res.status}).`,
+      };
+    }
+
+    let data;
+    try {
+      data = await res.json();
+    } catch {
+      return {
+        ok: false,
+        status: res.status,
+        message: `Request failed (${res.status}).`,
+      };
+    }
+
+    return { ...data, status: res.status };
+  } catch {
+    return { ok: false, status: 0, message: "Could not connect. Please try again." };
+  }
 }
 
 export { apiRequest };
