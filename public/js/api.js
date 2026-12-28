@@ -13,6 +13,9 @@ async function apiRequest(endpoint, method = "GET", body = null) {
     options.body = JSON.stringify(body);
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  options.signal = controller.signal;
   try {
     const res = await fetch(`${BASE_URL}${endpoint}`, options);
     const contentType = res.headers.get("content-type") || "";
@@ -36,8 +39,16 @@ async function apiRequest(endpoint, method = "GET", body = null) {
     }
 
     return { ...data, status: res.status };
-  } catch {
-    return { ok: false, status: 0, message: "Could not connect. Please try again." };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      message: err?.name === "AbortError"
+        ? "The server took too long to respond. Please try again."
+        : "Could not connect. Please try again.",
+    };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

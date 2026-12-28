@@ -110,7 +110,7 @@ test("chatbot prompt, history sanitization, budget parsing, token normalization,
   assert.equal(cleanAiReply("Currently, there are no products available in the system.", []), null);
   assert.equal(cleanAiReply("Try **Leather Wallet** for \u20b9999!", []), null);
   assert.equal(
-    cleanAiReply("Found **Wireless Mouse** at \u20b9799.", [{ id: 1, name: "Wireless Mouse" }]),
+    cleanAiReply("Found **Wireless Mouse** at \u20b9799.", [{ id: 1, name: "Wireless Mouse", price: 799 }]),
     "Found **Wireless Mouse** at \u20b9799.",
   );
   assert.equal(cleanAiReply("   ", []), null);

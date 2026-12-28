@@ -14,16 +14,43 @@ function createEl(tag, className, text) {
   return el;
 }
 
+async function addToCartFromChat(productId, button, buyNow) {
+  if (button.disabled) return;
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = "Adding...";
+  const res = await apiRequest("/cart/add", "POST", { itemId: productId });
+  if (res.status === 401) {
+    button.textContent = "Login required";
+    setTimeout(() => { window.location.href = "/login"; }, 800);
+    return;
+  }
+  if (!res.ok) {
+    button.textContent = res.message || "Could not add";
+    setTimeout(() => { button.textContent = originalText; button.disabled = false; }, 1800);
+    return;
+  }
+  if (buyNow) {
+    button.textContent = "Opening cart...";
+    window.location.href = "/cart";
+    return;
+  }
+  button.textContent = "Added \u2713";
+  setTimeout(() => { button.textContent = originalText; button.disabled = false; }, 1800);
+}
+
 function buildProductCards(products) {
   const wrap = createEl("div", "chatbot-products");
   for (const product of products) {
     const id = Number(product?.id);
     if (!Number.isSafeInteger(id) || id < 1) continue;
+    const inStock = Number(product.stock) > 0;
 
-    const card = document.createElement("a");
-    card.href = `/products/${id}`;
-    card.className = "chatbot-product-card";
+    const card = createEl("div", "chatbot-product-card");
 
+    const main = document.createElement("a");
+    main.href = `/products/${id}`;
+    main.className = "chatbot-product-main";
     const img = document.createElement("img");
     img.src = safeImageUrl(product.image);
     img.alt = String(product.name ?? "Product");
@@ -31,16 +58,28 @@ function buildProductCards(products) {
     img.decoding = "async";
     img.width = 44;
     img.height = 44;
-    img.addEventListener("error", () => {
-      img.src = FALLBACK_IMAGE;
-    });
-
+    img.addEventListener("error", () => { img.src = FALLBACK_IMAGE; });
     const info = createEl("div", "chatbot-product-info");
     info.appendChild(createEl("span", "chatbot-product-name", String(product.name ?? "")));
-    const stockText = Number(product.stock) > 0 ? `${Number(product.stock)} in stock` : "Out of stock";
-    info.appendChild(createEl("span", "chatbot-product-meta", `₹${product.price} · ${stockText}`));
+    info.appendChild(createEl("span", "chatbot-product-meta",
+      `₹${product.price} · ${inStock ? `${Number(product.stock)} in stock` : "Out of stock"}`));
+    main.append(img, info);
 
-    card.append(img, info);
+    // The shopper taps these; the AI itself never adds, orders, or pays.
+    const actions = createEl("div", "chatbot-product-actions");
+    const addBtn = createEl("button", "chatbot-action-btn", inStock ? "Add to Cart" : "Out of Stock");
+    addBtn.type = "button";
+    addBtn.disabled = !inStock;
+    addBtn.addEventListener("click", () => addToCartFromChat(id, addBtn, false));
+    const buyBtn = createEl("button", "chatbot-action-btn chatbot-action-primary", "Buy Now");
+    buyBtn.type = "button";
+    buyBtn.disabled = !inStock;
+    buyBtn.addEventListener("click", () => addToCartFromChat(id, buyBtn, true));
+    const viewLink = createEl("a", "chatbot-action-btn chatbot-action-ghost", "View");
+    viewLink.href = `/products/${id}`;
+    actions.append(addBtn, buyBtn, viewLink);
+
+    card.append(main, actions);
     wrap.appendChild(card);
   }
   return wrap;
@@ -182,6 +221,14 @@ function initChatbot() {
       "assistant",
       "Hi! Ask me to find products by name, category, or budget (like \"Electronics under 2000\" or \"is Wireless Mouse in stock?\").",
     );
+    const chips = createEl("div", "chatbot-chips");
+    for (const label of ["Fashion under 1000", "Best products", "Electronics", "Gym items"]) {
+      const chip = createEl("button", "chatbot-chip", label);
+      chip.type = "button";
+      chip.addEventListener("click", () => sendMessage(label));
+      chips.appendChild(chip);
+    }
+    messages.appendChild(chips);
   }
 
   // --- Mobile keyboard / visual-viewport handling -------------------------
