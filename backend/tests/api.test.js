@@ -225,6 +225,14 @@ test("http routes serve pages, redirects, json errors, and protect private route
       body: JSON.stringify({ message: "   " }),
     });
     assert.equal(badChat.status, 400);
+
+    const homeRes = await fetch(`${baseUrl}/home`);
+    assert.equal(homeRes.headers.get("x-powered-by"), null);
+    assert.equal(homeRes.headers.get("x-content-type-options"), "nosniff");
+    assert.ok(homeRes.headers.get("content-security-policy"));
+
+    const overflowPage = await fetch(`${baseUrl}/api/products?page=9999999999999`);
+    assert.equal(overflowPage.status, 400);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

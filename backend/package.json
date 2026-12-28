@@ -15,11 +15,14 @@
   "type": "module",
   "dependencies": {
     "bcrypt": "^6.0.0",
+    "connect-mongo": "^6.0.0",
     "dotenv": "^17.4.2",
     "express": "^5.3.0",
     "express-session": "^1.19.0",
+    "helmet": "^9.0.0",
     "mongoose": "^9.13.7",
-    "razorpay": "^2.9.9"
+    "razorpay": "^2.9.9",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

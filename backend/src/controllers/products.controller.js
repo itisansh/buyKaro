@@ -18,50 +18,18 @@ function escapeRegex(value) {
 }
 
 async function listProducts(req, res) {
-  if (Object.values(req.query).some(value => typeof value !== "string")) {
-    return res.status(400).json({
-      ok: false,
-      message: "Check your filters, price range, and page number.",
-    });
-  }
-
-  const { search = "", category = "", sort = "" } = req.query;
-  const page = req.query.page === undefined ? 1 : parsePositiveId(req.query.page);
-  const limit = req.query.limit === undefined ? 5 : parsePositiveId(req.query.limit);
-  const parsedMin = parseOptionalNonNegativeNumber(req.query.minPrice);
-  const parsedMax = parseOptionalNonNegativeNumber(req.query.maxPrice);
-
-  const min = parsedMin === null ? 0 : parsedMin;
-  const max = parsedMax === null ? Infinity : parsedMax;
-
-  if (
-    !page ||
-    !limit ||
-    limit > 100 ||
-    Number.isNaN(parsedMin) ||
-    Number.isNaN(parsedMax) ||
-    max < min ||
-    !["", "low", "high"].includes(sort)
-  ) {
-    return res.status(400).json({
-      ok: false,
-      message: "Check your filters, price range, and page number.",
-    });
-  }
+  const { search, category, sort, page, limit, minPrice, maxPrice } = req.validated.query;
 
   const filter = {};
-  const trimmedSearch = search.trim();
-  const trimmedCategory = category.trim();
-
-  if (trimmedSearch) {
-    filter.name = { $regex: escapeRegex(trimmedSearch), $options: "i" };
+  if (search) {
+    filter.name = { $regex: escapeRegex(search), $options: "i" };
   }
-  if (trimmedCategory) {
-    filter.category = { $regex: `^${escapeRegex(trimmedCategory)}$`, $options: "i" };
+  if (category) {
+    filter.category = { $regex: `^${escapeRegex(category)}$`, $options: "i" };
   }
 
-  const priceFilter = { $gte: min };
-  if (max !== Infinity) priceFilter.$lte = max;
+  const priceFilter = { $gte: minPrice };
+  if (maxPrice !== null) priceFilter.$lte = maxPrice;
   filter.price = priceFilter;
 
   const sortOrder = sort === "low" ? { price: 1, id: 1 } : sort === "high" ? { price: -1, id: 1 } : { id: 1 };
@@ -84,6 +52,13 @@ async function listProducts(req, res) {
   });
 }
 
+async function listCategories(req, res) {
+  const categories = (await Product.distinct("category"))
+    .filter((c) => typeof c === "string" && c.trim())
+    .sort((a, b) => a.localeCompare(b));
+  return res.json({ ok: true, categories });
+}
+
 async function getProductById(req, res) {
   const id = parsePositiveId(req.params.id);
   if (!id) {
@@ -98,4 +73,4 @@ async function getProductById(req, res) {
   return res.json({ ok: true, productObj });
 }
 
-export { listProducts, getProductById };
+export { listProducts, listCategories, getProductById };

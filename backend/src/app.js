@@ -1,5 +1,8 @@
 import express from "express";
 import session from "express-session";
+import helmet from "helmet";
+import MongoStore from "connect-mongo";
+import mongoose from "mongoose";
 import { fileURLToPath } from "node:url";
 
 import productRoutes from "./routes/products.routes.js";
@@ -25,6 +28,12 @@ const pages = {
   signup: "signup",
   admin: "admin",
 };
+const privatePaths = ["/cart", "/orders", "/admin", "/api/auth/me", "/api/cart", "/api/orders", "/api/admin"];
+
+function setNoStore(req, res, next) {
+  res.set("Cache-Control", "no-store");
+  next();
+}
 
 function createApp({ sessionSecret = process.env.SESSION_SECRET } = {}) {
   if (!sessionSecret || !sessionSecret.trim()) {
@@ -33,7 +42,25 @@ function createApp({ sessionSecret = process.env.SESSION_SECRET } = {}) {
 
   const app = express();
 
+  app.disable("x-powered-by");
   app.set("trust proxy", 1);
+
+  // 'unsafe-inline' in scriptSrc is temporary until Phase 5 moves inline theme/onerror handlers to JS.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", "'unsafe-inline'", "https://checkout.razorpay.com"],
+          styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+          fontSrc: ["'self'", "https://fonts.gstatic.com"],
+          imgSrc: ["'self'", "data:", "https:", "http:"],
+          connectSrc: ["'self'", "https://api.razorpay.com", "https://lumberjack.razorpay.com"],
+          frameSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com"],
+        },
+      },
+    }),
+  );
 
   // Raw body required so Razorpay webhook HMAC is computed on the exact wire bytes.
   app.post(
@@ -43,6 +70,10 @@ function createApp({ sessionSecret = process.env.SESSION_SECRET } = {}) {
   );
 
   app.use(express.json({ limit: "16kb" }));
+
+  for (const path of privatePaths) {
+    app.use(path, setNoStore);
+  }
 
   // Clean page URLs served from /public
   app.get("/", (req, res) => res.redirect(302, "/home"));
@@ -62,15 +93,21 @@ function createApp({ sessionSecret = process.env.SESSION_SECRET } = {}) {
 
   app.use(express.static(publicDirectory, { index: false }));
 
-  // Configure session once before all API routes
-  app.use(
-    session({
-      secret: sessionSecret.trim(),
-      resave: false,
-      saveUninitialized: false,
-      cookie: getSessionCookieOptions(),
-    }),
-  );
+  // Configure session once before all API routes; persist to MongoDB when connected.
+  const sessionOptions = {
+    secret: sessionSecret.trim(),
+    resave: false,
+    saveUninitialized: false,
+    cookie: getSessionCookieOptions(),
+  };
+  if (mongoose.connection.readyState === 1) {
+    sessionOptions.store = MongoStore.create({
+      client: mongoose.connection.getClient(),
+      ttl: 24 * 60 * 60,
+      autoRemove: "native",
+    });
+  }
+  app.use(session(sessionOptions));
 
   // API routes
   app.use("/api/products", productRoutes);

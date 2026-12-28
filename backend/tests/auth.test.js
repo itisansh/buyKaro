@@ -47,3 +47,46 @@ test("admin middleware forwards DB rejection to Express errorHandler instead of 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("POST /api/auth/login returns 429 after exceeding rate-limit threshold", async () => {
+  const { authLoginLimiter } = await import("../src/middlewares/rate-limit.middleware.js");
+  const app = express();
+  app.use(express.json());
+  app.post("/login-test", authLoginLimiter, (_req, res) => res.status(401).json({ ok: false }));
+
+  const server = app.listen(0);
+  const { port } = server.address();
+  const url = `http://127.0.0.1:${port}/login-test`;
+  const email = `ratelimit-${Date.now()}@example.com`;
+  try {
+    for (let i = 0; i < 10; i++) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password: "wrongpassword" }),
+      });
+      assert.equal(res.status, 401);
+    }
+    const blocked = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: "wrongpassword" }),
+    });
+    assert.equal(blocked.status, 429);
+    assert.ok(blocked.headers.get("retry-after"));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("createProductBodySchema rejects price below ₹1 and accepts ₹1", async () => {
+  const { createProductBodySchema } = await import("../src/validators/product.validator.js");
+  const base = {
+    name: "Test Item",
+    category: "Home",
+    stock: 5,
+    image: "https://example.com/item.jpg",
+  };
+  assert.equal(createProductBodySchema.safeParse({ ...base, price: 0.5 }).success, false);
+  assert.equal(createProductBodySchema.safeParse({ ...base, price: 1 }).success, true);
+});

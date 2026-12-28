@@ -127,19 +127,11 @@ async function createRazorpayCheckout(req, res) {
 }
 
 async function verifyRazorpayPayment(req, res) {
-  const razorpayOrderId = typeof req.body?.razorpay_order_id === "string"
-    ? req.body.razorpay_order_id.trim()
-    : "";
-  const razorpayPaymentId = typeof req.body?.razorpay_payment_id === "string"
-    ? req.body.razorpay_payment_id.trim()
-    : "";
-  const razorpaySignature = typeof req.body?.razorpay_signature === "string"
-    ? req.body.razorpay_signature.trim()
-    : "";
-
-  if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
-    return res.status(400).json({ ok: false, message: "Missing payment verification details." });
-  }
+  const {
+    razorpay_order_id: razorpayOrderId,
+    razorpay_payment_id: razorpayPaymentId,
+    razorpay_signature: razorpaySignature,
+  } = req.validated.body;
 
   const order = await Order.findOne({ razorpayOrderId, userId: req.user.id }).select("id").lean();
   if (!order) {
@@ -189,15 +181,8 @@ async function verifyRazorpayPayment(req, res) {
 }
 
 async function markRazorpayFailed(req, res) {
-  const razorpayOrderId = typeof req.body?.razorpay_order_id === "string"
-    ? req.body.razorpay_order_id.trim()
-    : "";
-  if (!razorpayOrderId) {
-    return res.status(400).json({ ok: false, message: "Missing Razorpay order ID." });
-  }
-
-  const rawReason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
-  const failureReason = rawReason.slice(0, 200) || "Payment was not completed.";
+  const { razorpay_order_id: razorpayOrderId, reason = "" } = req.validated.body;
+  const failureReason = reason || "Payment was not completed.";
 
   const prev = await Order.findOneAndUpdate(
     { razorpayOrderId, userId: req.user.id, status: "pending" },

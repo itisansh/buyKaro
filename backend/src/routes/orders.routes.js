@@ -1,5 +1,7 @@
 import express from "express";
 import auth from "../middlewares/auth.middleware.js";
+import { validate } from "../middlewares/validate.middleware.js";
+import { verifyPaymentBodySchema, failedPaymentBodySchema } from "../validators/order.validator.js";
 import {
   directCheckoutDisabled,
   createRazorpayCheckout,
@@ -14,8 +16,8 @@ router.use(auth);
 
 router.post("/", directCheckoutDisabled);
 router.post("/razorpay/create", createRazorpayCheckout);
-router.post("/razorpay/verify", verifyRazorpayPayment);
-router.post("/razorpay/failed", markRazorpayFailed);
+router.post("/razorpay/verify", validate({ body: verifyPaymentBodySchema }), verifyRazorpayPayment);
+router.post("/razorpay/failed", validate({ body: failedPaymentBodySchema }), markRazorpayFailed);
 router.get("/", listOrders);
 router.get("/:id", getOrderById);
 

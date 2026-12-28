@@ -1,22 +1,6 @@
+import { User } from "../models/user.model.js";
 import { Product } from "../models/product.model.js";
 import { buildCartView } from "../services/order.service.js";
-
-function parsePositiveId(rawId) {
-  if (typeof rawId !== "string" || !/^\d+$/.test(rawId)) return null;
-  const id = Number(rawId);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
-
-function parsePositiveInteger(raw) {
-  if (typeof raw === "number") {
-    return Number.isSafeInteger(raw) && raw >= 1 ? raw : null;
-  }
-  if (typeof raw === "string" && /^\d+$/.test(raw.trim())) {
-    const value = Number(raw.trim());
-    return Number.isSafeInteger(value) && value >= 1 ? value : null;
-  }
-  return null;
-}
 
 async function getCart(req, res) {
   const cart = await buildCartView(req.user.cart);
@@ -24,52 +8,45 @@ async function getCart(req, res) {
 }
 
 async function addToCart(req, res) {
-  const id = parsePositiveInteger(req.body?.itemId);
-  if (!id) {
-    return res.status(400).json({ ok: false, message: "Choose a valid product." });
+  const { itemId: id } = req.validated.body;
+  const product = await Product.findOne({ id }).lean();
+  if (!product) return res.status(404).json({ ok: false, message: "Product not found." });
+  if (product.stock < 1) {
+    return res.status(409).json({ ok: false, message: "No more stock available.", availableStock: 0 });
   }
 
-  const product = await Product.findOne({ id });
-  if (!product) {
-    return res.status(404).json({ ok: false, message: "Product not found." });
+  // Try atomic increment if item already exists and is below live stock
+  const incremented = await User.findOneAndUpdate(
+    { id: req.user.id, cart: { $elemMatch: { id, quantity: { $lt: product.stock } } } },
+    { $inc: { "cart.$.quantity": 1 } },
+    { returnDocument: "after", projection: { cart: 1 } },
+  ).lean();
+
+  if (incremented) {
+    return res.status(200).json({ ok: true, cart: await buildCartView(incremented.cart) });
   }
 
-  const item = req.user.cart.find(entry => entry.id === id);
-  if ((item?.quantity ?? 0) >= product.stock) {
-    return res.status(409).json({
-      ok: false,
-      message: "No more stock available.",
-      availableStock: product.stock,
-    });
+  // Otherwise try atomic push only if item is not yet in cart
+  const pushed = await User.findOneAndUpdate(
+    { id: req.user.id, "cart.id": { $ne: id } },
+    { $push: { cart: { id: product.id, quantity: 1 } } },
+    { returnDocument: "after", projection: { cart: 1 } },
+  ).lean();
+
+  if (pushed) {
+    return res.status(201).json({ ok: true, cart: await buildCartView(pushed.cart) });
   }
 
-  if (item) {
-    item.quantity += 1;
-  } else {
-    req.user.cart.push({ id: product.id, quantity: 1 });
-  }
-
-  await req.user.save();
-  const cart = await buildCartView(req.user.cart);
-  return res.status(item ? 200 : 201).json({ ok: true, cart });
+  return res.status(409).json({
+    ok: false,
+    message: "No more stock available.",
+    availableStock: product.stock,
+  });
 }
 
 async function updateCartItem(req, res) {
-  const id = parsePositiveInteger(req.body?.itemId);
-  const quantity = parsePositiveInteger(req.body?.quantity);
-  if (!id || !quantity) {
-    return res.status(400).json({
-      ok: false,
-      message: "Quantity must be a positive whole number.",
-    });
-  }
-
-  const item = req.user.cart.find(entry => entry.id === id);
-  if (!item) {
-    return res.status(404).json({ ok: false, message: "Item not found in your cart." });
-  }
-
-  const product = await Product.findOne({ id });
+  const { itemId: id, quantity } = req.validated.body;
+  const product = await Product.findOne({ id }).lean();
   if (!product) {
     return res.status(409).json({
       ok: false,
@@ -77,7 +54,6 @@ async function updateCartItem(req, res) {
       availableStock: 0,
     });
   }
-
   if (quantity > product.stock) {
     return res.status(409).json({
       ok: false,
@@ -86,27 +62,37 @@ async function updateCartItem(req, res) {
     });
   }
 
-  item.quantity = quantity;
-  await req.user.save();
-  const cart = await buildCartView(req.user.cart);
-  return res.json({ ok: true, cart });
+  const updated = await User.findOneAndUpdate(
+    { id: req.user.id, "cart.id": id },
+    { $set: { "cart.$.quantity": quantity } },
+    { returnDocument: "after", projection: { cart: 1 } },
+  ).lean();
+
+  if (!updated) {
+    return res.status(404).json({ ok: false, message: "Item not found in your cart." });
+  }
+
+  return res.json({ ok: true, cart: await buildCartView(updated.cart) });
 }
 
 async function removeCartItem(req, res) {
-  const id = parsePositiveId(req.params.productId);
-  if (!id) {
+  const rawId = req.params.productId;
+  const id = typeof rawId === "string" && /^\d+$/.test(rawId) ? Number(rawId) : null;
+  if (!id || !Number.isSafeInteger(id) || id < 1) {
     return res.status(404).json({ ok: false, message: "Item not found in your cart." });
   }
 
-  const index = req.user.cart.findIndex(item => item.id === id);
-  if (index < 0) {
+  const updated = await User.findOneAndUpdate(
+    { id: req.user.id, "cart.id": id },
+    { $pull: { cart: { id } } },
+    { returnDocument: "after", projection: { cart: 1 } },
+  ).lean();
+
+  if (!updated) {
     return res.status(404).json({ ok: false, message: "Item not found in your cart." });
   }
 
-  req.user.cart.splice(index, 1);
-  await req.user.save();
-  const cart = await buildCartView(req.user.cart);
-  return res.json({ ok: true, cart });
+  return res.json({ ok: true, cart: await buildCartView(updated.cart) });
 }
 
 export { getCart, addToCart, updateCartItem, removeCartItem };
