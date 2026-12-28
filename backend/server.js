@@ -9,8 +9,7 @@ async function startServer() {
     throw new Error("SESSION_SECRET is missing in .env. Please set a long random secret.");
   }
 
-  const useOffline = process.env.NODE_ENV !== "production";
-  await connectDB(process.env.MONGO_URI, { useOffline, persist: true });
+  await connectDB(process.env.MONGO_URI);
 
   const app = createApp();
   const server = app.listen(port, () => {

@@ -200,9 +200,14 @@ test("http routes serve pages, redirects, json errors, and protect private route
   }
 });
 
-test("offline MongoDB end-to-end API checks (signup, auth, catalog, cart, admin, chatbot, razorpay)", async () => {
-  // Uses MONGO_URI if provided, otherwise boots an isolated ephemeral offline MongoDB via mongodb-memory-server.
-  const mongoUri = await connectDB(process.env.MONGO_URI, { useOffline: true, persist: false });
+test(
+  "MongoDB end-to-end API checks (signup, auth, catalog, cart, admin, chatbot, razorpay)",
+  // This test creates/deletes data and assumes exactly the 20 seeded products,
+  // so it only runs against a throwaway database. Never point TEST_MONGO_URI
+  // at the production Atlas database used by Render.
+  { skip: !process.env.TEST_MONGO_URI && "TEST_MONGO_URI not set" },
+  async () => {
+  const mongoUri = await connectDB(process.env.TEST_MONGO_URI);
   const app = createApp({ sessionSecret: "test-secret" });
   const server = app.listen(0);
   const { port } = server.address();
@@ -330,4 +335,5 @@ test("offline MongoDB end-to-end API checks (signup, auth, catalog, cart, admin,
     await new Promise((resolve) => server.close(resolve));
     await disconnectDB();
   }
-});
+  },
+);

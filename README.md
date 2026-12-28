@@ -55,7 +55,7 @@ Fill in `backend/.env`:
 ```env
 PORT=3000
 SESSION_SECRET=your_long_random_secret
-MONGO_URI=mongodb://127.0.0.1:27017/buykaro
+MONGO_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/buykaro?retryWrites=true&w=majority
 OPENROUTER_API_KEY=
 OPENROUTER_MODEL=
 RAZORPAY_KEY_ID=
@@ -70,11 +70,11 @@ cd backend
 npm start
 ```
 
-> **Offline MongoDB (no Atlas / no separate install needed):** If `MONGO_URI` is left blank in `backend/.env` (outside `NODE_ENV=production`), `src/db/db.js` automatically starts a real local MongoDB server via `mongodb-memory-server` and persists your data to `backend/.mongodb-data/` (gitignored). The first run downloads the `mongod` binary once; after that it works completely offline. Whenever you set `MONGO_URI` (either MongoDB Atlas or a locally installed `mongod` at `mongodb://127.0.0.1:27017/buykaro`), the app uses that URI automatically.
+> **MongoDB Atlas:** Create a free Atlas cluster, then set `MONGO_URI` to its connection string — in `backend/.env` when running locally, and in Render's environment variables in production. It is the same single variable in both places. In Atlas, allow network access from anywhere (`0.0.0.0/0`), since Render's outbound IPs are not fixed.
 
 Visit `http://localhost:3000`
 
-Run tests (automatically spins up an isolated offline MongoDB):
+Run tests (no database needed; the end-to-end test runs only if `TEST_MONGO_URI` points to a throwaway database — never the production Atlas DB):
 
 ```bash
 cd backend
