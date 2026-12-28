@@ -24,7 +24,10 @@ function showToast(message, type = "info", duration = 3200) {
 
   const toast = document.createElement("div");
   toast.className = `toast toast-${type}`;
-  toast.innerHTML = `${ICONS[type] || ICONS.info}<span>${message}</span>`;
+  toast.innerHTML = ICONS[type] || ICONS.info;
+  const text = document.createElement("span");
+  text.textContent = String(message ?? "");
+  toast.appendChild(text);
 
   toastContainer.appendChild(toast);
 

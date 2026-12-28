@@ -1,13 +1,23 @@
 import bcrypt from "bcrypt";
 
-// Shared demo account, recreated with the in-memory data on every restart.
-let users = [{
-  id: 1,
-  email: "admin",
-  password: await bcrypt.hash("password", 10),
-  cart: [],
-}];
-let idCount = 2;
+// Shared demo accounts, recreated with the in-memory data on every restart.
+let users = [
+  {
+    id: 1,
+    email: "admin",
+    password: await bcrypt.hash("password", 10),
+    role: "admin",
+    cart: [],
+  },
+  {
+    id: 2,
+    email: "user@buykaro.demo",
+    password: await bcrypt.hash("user123", 10),
+    role: "user",
+    cart: [],
+  },
+];
+let idCount = users.reduce((max, user) => Math.max(max, user.id), 0) + 1;
 export function increment() {
   idCount++; // Or use idCount++
 }
@@ -30,6 +40,7 @@ export { users, idCount };
 //     id: Number,
 //     email: String,
 //     password: String, // bcrypt hash
+//     role: "admin" | "user",
 //     cart: [
 //       {
 //         id: Number,

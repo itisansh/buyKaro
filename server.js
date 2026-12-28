@@ -8,6 +8,8 @@ import productRoutes from "./routes/products.js";
 import authRoutes from "./routes/auth.js";
 import cartRoutes from "./routes/cart.js";
 import orderRoutes from "./routes/orders.js";
+import adminRoutes from "./routes/admin.js";
+import chatRoutes from "./routes/chat.js";
 
 import dotenv from "dotenv";
 dotenv.config();
@@ -16,14 +18,14 @@ let app = express();
 app.use(express.json({ limit: "16kb" }));
 // Page URLs are independent of the HTML filenames on disk.
 const publicDirectory = fileURLToPath(new URL("./public/", import.meta.url));
-const pages = { home: "index", shop: "index", cart: "cart", orders: "orders", login: "login", signup: "signup" };
+const pages = { home: "index", shop: "index", cart: "cart", orders: "orders", login: "login", signup: "signup", admin: "admin" };
 app.get("/", (req, res) => res.redirect(302, "/home"));
 for (const [url, file] of Object.entries(pages)) {
   app.get(`/${url}`, (req, res) => res.sendFile(`${file}.html`, { root: publicDirectory }));
 }
 app.get("/products/:id", (req, res) => res.sendFile("product.html", { root: publicDirectory }));
 // Keep old bookmarks working, but redirect them to the clean URLs.
-for (const file of ["index", "cart", "orders", "login", "signup"]) {
+for (const file of ["index", "cart", "orders", "login", "signup", "admin"]) {
   app.get(`/${file}.html`, (req, res) => res.redirect(302, file === "index" ? "/home" : `/${file}`));
 }
 app.get("/product.html", (req, res) => {
@@ -52,6 +54,12 @@ app.use("/api/cart", cartRoutes);
 
 //4. user orders
 app.use("/api/orders", orderRoutes);
+
+//5. admin routes (requires logged-in admin session)
+app.use("/api/admin", adminRoutes);
+
+//6. shopping assistant chatbot route
+app.use("/api/chat", chatRoutes);
 
 // Phase 5 — Backend: Error Handling
 

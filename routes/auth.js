@@ -15,7 +15,8 @@ router.post("/signup", async (req, res) => {
   const password = await bcrypt.hash(input.password, 10);
   // Check after hashing so concurrent signups cannot create duplicate emails.
   if (users.some(user => user.email === input.email)) return res.status(409).json({ ok: false, message: "An account with that email already exists." });
-  users.push({ id: idCount, email: input.email, password, cart: [] });
+  // Always assign the standard user role; never trust a role sent by the client.
+  users.push({ id: idCount, email: input.email, password, role: "user", cart: [] });
   increment();
   res.status(201).json({ ok: true, message: "Account created. Please log in." });
 });

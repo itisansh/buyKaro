@@ -1,11 +1,39 @@
 import { apiRequest } from "./api.js";
 
+function syncAdminLink(isAdmin) {
+  const navLinks = document.getElementById("nav-links");
+  if (!navLinks) return;
+
+  let adminLink = document.getElementById("admin-nav-link");
+  if (!isAdmin) {
+    if (adminLink) adminLink.remove();
+    return;
+  }
+
+  if (adminLink) return;
+  adminLink = document.createElement("a");
+  adminLink.href = "/admin";
+  adminLink.id = "admin-nav-link";
+  adminLink.className = "nav-link";
+  adminLink.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7l7-4Z"/><path d="M9.5 12l1.8 1.8L15 10"/></svg>Admin`;
+
+  const authLinks = document.getElementById("auth-links");
+  if (authLinks) navLinks.insertBefore(adminLink, authLinks);
+  else navLinks.appendChild(adminLink);
+
+  adminLink.addEventListener("click", () => {
+    navLinks.classList.remove("open");
+    document.getElementById("hamburger-btn")?.classList.remove("active");
+  });
+}
+
 // Checks if a session is active and toggles the navbar accordingly.
 async function checkAuth() {
   const res = await apiRequest("/auth/me");
   const authLinks = document.getElementById("auth-links");
   const userInfo = document.getElementById("user-info");
   const userEmailSpan = document.getElementById("user-email");
+  const isAdmin = Boolean(res.ok && res.userWithoutPassword?.role === "admin");
 
   if (res.ok && res.userWithoutPassword) {
     authLinks.style.display = "none";
@@ -15,6 +43,7 @@ async function checkAuth() {
     authLinks.style.display = "inline-flex";
     userInfo.style.display = "none";
   }
+  syncAdminLink(isAdmin);
   return res.ok;
 }
 

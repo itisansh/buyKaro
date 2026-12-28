@@ -1,6 +1,7 @@
 import "./select.js";
 import { apiRequest } from "./api.js";
 import { showToast } from "./toast.js";
+import { FALLBACK_IMAGE, escapeHtml, safeImageUrl } from "./escape.js";
 
 let currentPage = 1;
 const limit = 8;
@@ -39,13 +40,13 @@ async function loadProducts(page = 1) {
     .map(
       (p) => `
     <div class="product-card">
-      <a href="/products/${p.id}">
-        <img src="${p.image}" alt="${p.name}" class="product-image" loading="lazy" decoding="async" width="300" height="160" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 300 160%22%3E%3Crect width=%22300%22 height=%22160%22 fill=%22%23F0EDFC%22/%3E%3C/svg%3E'">
+      <a href="/products/${Number(p.id)}">
+        <img src="${escapeHtml(safeImageUrl(p.image))}" alt="${escapeHtml(p.name)}" class="product-image" loading="lazy" decoding="async" width="300" height="160" onerror="this.src='${FALLBACK_IMAGE}'">
       </a>
-      <h3><a href="/products/${p.id}">${p.name}</a></h3>
-      <p class="price">₹${p.price}</p>
-      <p class="category">${p.category}</p>
-      <button class="add-cart-btn" data-id="${p.id}" ${p.stock === 0 ? "disabled" : ""}>${p.stock === 0 ? "Out of stock" : "Add to Cart"}</button>
+      <h3><a href="/products/${Number(p.id)}">${escapeHtml(p.name)}</a></h3>
+      <p class="price">₹${escapeHtml(p.price)}</p>
+      <p class="category">${escapeHtml(p.category)}</p>
+      <button class="add-cart-btn" data-id="${Number(p.id)}" ${p.stock === 0 ? "disabled" : ""}>${p.stock === 0 ? "Out of stock" : "Add to Cart"}</button>
     </div>
   `,
     )

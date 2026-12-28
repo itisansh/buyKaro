@@ -1511,3 +1511,744 @@ button:disabled, button:disabled:hover {
 }
 
 .store-hero[hidden] { display: none; }
+
+/* =========================================================
+   Cart availability notes & Admin panel
+========================================================= */
+
+.cart-item-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--danger-text);
+}
+
+.cart-row-unavailable {
+  opacity: 0.78;
+}
+
+.admin-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 24px;
+  margin-bottom: 32px;
+}
+
+.admin-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.admin-card-head h2 {
+  font-size: 26px;
+}
+
+.admin-count,
+.admin-loading,
+.admin-hint {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.admin-loading {
+  margin-bottom: 16px;
+}
+
+.admin-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.admin-field-wide,
+.admin-form-actions {
+  grid-column: 1 / -1;
+}
+
+.admin-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 6px;
+}
+
+.admin-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-preview-img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.admin-list-section {
+  margin-top: 8px;
+}
+
+.admin-product-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.admin-product-name {
+  font-weight: 600;
+}
+
+.admin-product-id {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.admin-stock-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--mint-light);
+  color: var(--text);
+}
+
+.admin-stock-badge.low {
+  background: var(--accent-light);
+}
+
+.admin-stock-badge.out {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.admin-row-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#admin-access-denied .hero-link {
+  margin-top: 18px;
+}
+
+.demo-credentials {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.auth-form .demo-credentials p {
+  text-align: left;
+  margin-bottom: 4px;
+  color: var(--text);
+}
+
+.demo-credentials code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.demo-credentials small {
+  display: block;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* =========================================================
+   Shopping assistant chatbot widget
+========================================================= */
+
+.chatbot-widget {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.chatbot-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: #eacbf9;
+  color: #292923;
+  border: 1px solid #292923;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: var(--shadow-md);
+}
+
+.chatbot-toggle svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  flex-shrink: 0;
+}
+
+.chatbot-panel {
+  width: min(360px, calc(100vw - 32px));
+  height: min(500px, calc(100dvh - 110px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chatbot-panel[hidden] {
+  display: none;
+}
+
+.chatbot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+}
+
+.chatbot-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.chatbot-subtitle {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.chatbot-close-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  border-radius: 50%;
+}
+
+.chatbot-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chatbot-message {
+  max-width: 90%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.chatbot-message-text {
+  white-space: pre-wrap;
+}
+
+.chatbot-message-user {
+  align-self: flex-end;
+  background: #eacbf9;
+  color: #292923;
+  border: 1px solid #292923;
+}
+
+.chatbot-message-assistant {
+  align-self: flex-start;
+  background: var(--surface-alt);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.chatbot-message-loading {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.chatbot-message-error {
+  align-self: flex-start;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-text);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chatbot-retry-btn {
+  align-self: flex-start;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.chatbot-products {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.chatbot-product-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.chatbot-product-card:hover {
+  background: var(--surface-hover);
+  border-color: var(--primary);
+  text-decoration: none;
+}
+
+.chatbot-product-card img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  flex-shrink: 0;
+}
+
+.chatbot-product-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chatbot-product-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.chatbot-product-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.chatbot-form {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.chatbot-form input {
+  flex: 1;
+  min-width: 0;
+  border-radius: 999px;
+  padding: 9px 14px;
+}
+
+.chatbot-send-btn {
+  border-radius: 999px;
+  padding: 9px 16px;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .chatbot-widget {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+  }
+
+  .chatbot-panel {
+    width: 100%;
+    height: min(72dvh, 520px);
+  }
+
+  .chatbot-toggle {
+    min-height: 46px;
+  }
+
+  .chatbot-close-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .chatbot-form input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .chatbot-send-btn {
+    min-height: 44px;
+  }
+}
+
+/* =========================================================
+   Order payment status badges
+========================================================= */
+
+.order-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.order-card-head h3 {
+  margin-bottom: 0;
+}
+
+.order-status-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.order-status-badge.status-paid {
+  background: var(--mint-light);
+  color: var(--primary-dark);
+}
+
+.order-status-badge.status-pending {
+  background: var(--accent-light);
+  color: var(--text);
+}
+
+.order-status-badge.status-failed {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.order-meta {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.order-meta code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  background: var(--surface-alt);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.order-meta-error {
+  color: var(--danger-text);
+}
+
+/* =========================================================
+   Responsive polish (Phase 4)
+========================================================= */
+
+/* Keep sticky navbar intact while preventing accidental horizontal scroll. */
+html,
+body {
+  overflow-x: clip;
+}
+
+/* Align order status badge and detail button cleanly on one row on desktop. */
+.order-card-head {
+  justify-content: space-between;
+}
+
+.order-card-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.order-card-head .order-detail-btn {
+  float: none;
+  margin-bottom: 0;
+  min-height: 40px;
+}
+
+/* Comfortable wrapping for demo credentials on narrow screens. */
+.demo-credentials code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Slightly tighter admin table cell padding so 6 columns fit comfortably on laptops. */
+#admin-products-table th,
+#admin-products-table td {
+  padding: 14px 12px;
+  vertical-align: middle;
+}
+
+.admin-row-actions button {
+  min-height: 40px;
+}
+
+/* Let clicks pass through empty space around the floating chatbot pill/panel. */
+.chatbot-widget {
+  pointer-events: none;
+}
+
+.chatbot-toggle,
+.chatbot-panel {
+  pointer-events: auto;
+}
+
+.chatbot-close-btn {
+  min-width: 38px;
+  min-height: 38px;
+  width: 38px;
+  height: 38px;
+}
+
+/* Ensure admin table switches to readable stacked cards before columns squeeze. */
+@media (max-width: 860px) {
+  #admin-products-table,
+  #admin-products-table thead,
+  #admin-products-table tbody,
+  #admin-products-table th,
+  #admin-products-table td,
+  #admin-products-table tr {
+    display: block;
+  }
+
+  #admin-products-table {
+    background: transparent;
+    border: 0;
+  }
+
+  #admin-products-table thead {
+    display: none;
+  }
+
+  #admin-products-table tbody tr {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+
+  #admin-products-table tbody td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    border: none;
+    padding: 8px 0;
+    overflow-wrap: anywhere;
+  }
+
+  #admin-products-table tbody td::before {
+    content: attr(data-label);
+    width: auto;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  #admin-products-table tbody td[data-label="Product"] .admin-product-cell {
+    width: 100%;
+  }
+
+  #admin-products-table tbody td[data-label="Actions"] .admin-row-actions {
+    width: 100%;
+  }
+
+  #admin-products-table tbody td[data-label="Actions"] .admin-row-actions button {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Better mobile cart card layout so long names and notes never collide with labels. */
+  main table:not(#admin-products-table) tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  main table:not(#admin-products-table) tbody td::before {
+    width: auto;
+    flex-shrink: 0;
+  }
+
+  main table:not(#admin-products-table) tbody td[data-label="Product"] {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  main table:not(#admin-products-table) tbody td[data-label=""] {
+    justify-content: flex-end;
+  }
+
+  main table:not(#admin-products-table) tbody td[data-label=""]::before {
+    display: none;
+  }
+
+  .admin-form-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-form-actions button {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  .admin-cancel-btn,
+  #admin-cancel-btn {
+    min-height: 44px;
+  }
+
+  .order-card-head .order-detail-btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .auth-form button {
+    min-height: 46px;
+  }
+
+  .product-card button {
+    min-height: 44px;
+  }
+
+  .chatbot-close-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 600px) {
+  .chatbot-widget {
+    gap: 8px;
+  }
+
+  .chatbot-panel {
+    height: min(74dvh, calc(100dvh - 96px));
+  }
+
+  .chatbot-header {
+    padding: 12px 14px;
+  }
+
+  .chatbot-form {
+    padding: 10px;
+  }
+}
+
+@media (max-width: 400px) {
+  .controls-main {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .controls-main .advanced-filter-wrap {
+    grid-column: 1 / -1;
+  }
+
+  .controls-main .filter-toggle-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .navbar .logo {
+    font-size: 20px;
+  }
+
+  .admin-thumb {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 768px) {
+  .admin-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-card {
+    padding: 18px;
+  }
+
+  .admin-card-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .admin-row-actions button {
+    min-height: 44px;
+  }
+}

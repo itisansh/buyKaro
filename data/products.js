@@ -201,4 +201,10 @@ const products = [
   },
 ];
 
-export { products };
+let productIdCount = products.reduce((max, product) => Math.max(max, product.id), 0) + 1;
+
+export function incrementProductIdCount() {
+  productIdCount++;
+}
+
+export { products, productIdCount };

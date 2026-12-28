@@ -19,5 +19,13 @@ export { orders, orderIdCount };
 //       quantity
 //     }
 //   ],
-//   total
+//   total,
+//   amountPaise,
+//   currency: "INR",
+//   status: "pending" | "paid" | "failed",
+//   razorpayOrderId,
+//   razorpayPaymentId,
+//   createdAt,
+//   paidAt,
+//   failureReason
 // }
