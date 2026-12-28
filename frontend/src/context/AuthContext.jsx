@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../lib/api.js";
 
 const AuthContext = createContext(null);
@@ -55,11 +55,21 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
-  return (
-    <AuthContext.Provider value={{ user, loading, isAdmin: user?.role === "admin", refreshAuth, login, signup, logout, changePassword }}>
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      isAdmin: user?.role === "admin",
+      refreshAuth,
+      login,
+      signup,
+      logout,
+      changePassword,
+    }),
+    [user, loading, refreshAuth, login, signup, logout, changePassword],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

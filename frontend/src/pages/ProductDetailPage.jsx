@@ -160,7 +160,7 @@ export function ProductDetailPage() {
   useEffect(() => {
     const controller = new AbortController();
     setProduct(null);
-    setRelatedProducts([]);
+    setRelatedProducts((prev) => (prev.length === 0 ? prev : []));
     setQty(1);
     setAdded(false);
     setError(null);
@@ -197,7 +197,7 @@ export function ProductDetailPage() {
   // Fetch real related products from the same category (exclude current id, cap at 4).
   useEffect(() => {
     if (!product?.category) {
-      setRelatedProducts([]);
+      setRelatedProducts((prev) => (prev.length === 0 ? prev : []));
       return undefined;
     }
 
@@ -210,7 +210,7 @@ export function ProductDetailPage() {
     apiRequest(`/products?${params.toString()}`, { signal: controller.signal }).then((res) => {
       if (controller.signal.aborted || res.aborted) return;
       if (!res.ok || !Array.isArray(res.productArray)) {
-        setRelatedProducts([]);
+        setRelatedProducts((prev) => (prev.length === 0 ? prev : []));
         return;
       }
       const filtered = res.productArray

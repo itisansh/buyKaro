@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../lib/api.js";
 import { useAuth } from "./AuthContext.jsx";
 
@@ -8,27 +8,46 @@ export function CartProvider({ children }) {
   const { user, loading: authLoading } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
+  const inFlightRef = useRef(null);
 
   const refreshCart = useCallback(async () => {
     if (!user) {
-      setItems([]);
+      inFlightRef.current = null;
+      setItems((prev) => (prev.length === 0 ? prev : []));
       return { ok: false, status: 401, cart: [] };
     }
-    setLoading(true);
-    const res = await apiRequest("/cart");
-    setLoading(false);
-    if (res.ok && Array.isArray(res.cart)) {
-      setItems(res.cart);
-    } else if (res.status === 401) {
-      setItems([]);
+    if (inFlightRef.current) {
+      return inFlightRef.current;
     }
-    return res;
+    setLoading(true);
+    const promise = apiRequest("/cart")
+      .then((res) => {
+        if (inFlightRef.current !== promise) return res;
+        if (res.ok && Array.isArray(res.cart)) {
+          setItems(res.cart);
+        } else if (res.status === 401) {
+          setItems((prev) => (prev.length === 0 ? prev : []));
+        }
+        return res;
+      })
+      .finally(() => {
+        if (inFlightRef.current === promise) {
+          inFlightRef.current = null;
+          setLoading(false);
+        }
+      });
+    inFlightRef.current = promise;
+    return promise;
   }, [user]);
 
   useEffect(() => {
     if (authLoading) return;
-    if (user) refreshCart();
-    else setItems([]);
+    if (user) {
+      refreshCart();
+    } else {
+      inFlightRef.current = null;
+      setItems((prev) => (prev.length === 0 ? prev : []));
+    }
   }, [user, authLoading, refreshCart]);
 
   const addItem = useCallback(async (itemId) => {
@@ -57,11 +76,12 @@ export function CartProvider({ children }) {
     [items],
   );
 
-  return (
-    <CartContext.Provider value={{ items, itemCount, loading, refreshCart, addItem, updateItem, removeItem }}>
-      {children}
-    </CartContext.Provider>
+  const value = useMemo(
+    () => ({ items, itemCount, loading, refreshCart, addItem, updateItem, removeItem }),
+    [items, itemCount, loading, refreshCart, addItem, updateItem, removeItem],
   );
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 
 export function useCart() {

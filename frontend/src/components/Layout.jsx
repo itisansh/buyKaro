@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType, useOutlet } from "react-router-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { AnnouncementBar } from "./AnnouncementBar.jsx";
 import { Navbar } from "./Navbar.jsx";
 import { Footer } from "./Footer.jsx";
@@ -12,19 +12,44 @@ import { ScrollProgress } from "@/components/motion/ScrollProgress.jsx";
 import { CustomCursor } from "@/components/motion/CustomCursor.jsx";
 
 const HIDE_CHATBOT_PATHS = new Set(["/login", "/signup", "/admin"]);
+const CATALOG_PATHS = new Set(["/", "/home", "/shop"]);
+
+const REDUCED_PAGE_VARIANTS = {
+  initial: { opacity: 0 },
+  enter: { opacity: 1, transition: { duration: 0.1 } },
+  exit: { opacity: 0, transition: { duration: 0.06 } },
+};
+
+const PAGE_VARIANTS = {
+  initial: { opacity: 0, y: 6 },
+  enter: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+  },
+  exit: {
+    opacity: 0,
+    transition: { duration: 0.1, ease: "easeIn" },
+  },
+};
 
 /**
- * Freezes the outgoing React Router v7 outlet element for the lifetime of its
- * keyed wrapper so AnimatePresence exit transitions animate the departing route
- * instead of snapping immediately to the incoming route.
+ * Freezes the outgoing React Router v7 outlet element while exiting so
+ * AnimatePresence exit transitions animate the departing route instead of
+ * snapping immediately to the incoming route. While present (e.g. switching
+ * between /home and /shop under the shared catalog routeKey), returns the live outlet.
  */
 function FrozenOutletContent() {
   const outlet = useOutlet();
-  const [frozenOutlet] = useState(outlet);
-  return frozenOutlet;
+  const isPresent = useIsPresent();
+  const snapshotRef = useRef(outlet);
+  if (isPresent) {
+    snapshotRef.current = outlet;
+  }
+  return isPresent ? outlet : snapshotRef.current;
 }
 
-function FrozenOutlet({ routeKey, locationKey, navigationType }) {
+function FrozenOutlet({ routeKey, pathname, locationKey, navigationType }) {
   const lenis = useLenis();
   const reducedMotion = useReducedMotion();
   const lenisRef = useRef(lenis);
@@ -32,6 +57,7 @@ function FrozenOutlet({ routeKey, locationKey, navigationType }) {
   const scrollPositionsRef = useRef(new Map());
   const prevLocationKeyRef = useRef(locationKey);
   const prevRouteKeyRef = useRef(routeKey);
+  const prevPathnameRef = useRef(pathname);
   const pendingRestoreYRef = useRef(null);
 
   useEffect(() => {
@@ -46,11 +72,13 @@ function FrozenOutlet({ routeKey, locationKey, navigationType }) {
   useLayoutEffect(() => {
     const prevKey = prevLocationKeyRef.current;
     const prevRouteKey = prevRouteKeyRef.current;
+    const prevPathname = prevPathnameRef.current;
     if (prevKey === locationKey) return;
 
     scrollPositionsRef.current.set(prevKey, window.scrollY);
     prevLocationKeyRef.current = locationKey;
     prevRouteKeyRef.current = routeKey;
+    prevPathnameRef.current = pathname;
 
     if (navigationType === "POP") {
       const savedY = scrollPositionsRef.current.get(locationKey);
@@ -70,8 +98,15 @@ function FrozenOutlet({ routeKey, locationKey, navigationType }) {
       }
     } else {
       pendingRestoreYRef.current = null;
+      if (routeKey === prevRouteKey && pathname !== prevPathname) {
+        if (lenisRef.current) {
+          lenisRef.current.scrollTo(0, { immediate: true });
+        } else {
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }
+      }
     }
-  }, [locationKey, routeKey, navigationType]);
+  }, [locationKey, routeKey, pathname, navigationType]);
 
   const handleExitComplete = () => {
     if (navigationTypeRef.current === "POP") {
@@ -101,24 +136,7 @@ function FrozenOutlet({ routeKey, locationKey, navigationType }) {
     }
   };
 
-  const variants = reducedMotion
-    ? {
-        initial: { opacity: 0 },
-        enter: { opacity: 1, transition: { duration: 0.1 } },
-        exit: { opacity: 0, transition: { duration: 0.06 } },
-      }
-    : {
-        initial: { opacity: 0, y: 6 },
-        enter: {
-          opacity: 1,
-          y: 0,
-          transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
-        },
-        exit: {
-          opacity: 0,
-          transition: { duration: 0.1, ease: "easeIn" },
-        },
-      };
+  const variants = reducedMotion ? REDUCED_PAGE_VARIANTS : PAGE_VARIANTS;
 
   return (
     <AnimatePresence
@@ -144,6 +162,7 @@ export function Layout() {
   const { pathname, key: locationKey } = useLocation();
   const navigationType = useNavigationType();
   const normalized = pathname.toLowerCase().replace(/\/+$/, "") || "/";
+  const routeKey = CATALOG_PATHS.has(normalized) ? "/__catalog" : normalized;
   const showChatbot = !HIDE_CHATBOT_PATHS.has(normalized);
   const isAuthPage = normalized === "/login" || normalized === "/signup";
 
@@ -167,7 +186,8 @@ export function Layout() {
             className="mx-auto w-full max-w-[1288px] flex-1 overflow-x-clip px-4 pb-24 pt-4 focus:outline-none sm:px-6 sm:pb-20 sm:pt-8"
           >
             <FrozenOutlet
-              routeKey={normalized}
+              routeKey={routeKey}
+              pathname={normalized}
               locationKey={locationKey}
               navigationType={navigationType}
             />

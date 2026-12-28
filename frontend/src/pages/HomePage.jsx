@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { motion } from "motion/react";
+import { motion, useIsPresent } from "motion/react";
 import { SearchX, AlertCircle } from "lucide-react";
 import { apiRequest } from "../lib/api.js";
 import { HeroSection } from "../components/HeroSection.jsx";
@@ -22,6 +22,7 @@ export function HomePage({ isShop = false }) {
   const { showToast } = useToast();
   const { prefersReducedMotion, isFinePointer } = useDeviceCapabilities();
   const lenis = useLenis();
+  const isPresent = useIsPresent();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlCategory = searchParams.get("category") || "";
 
@@ -46,16 +47,18 @@ export function HomePage({ isShop = false }) {
   const catalogUnderlineRef = useRef(null);
   const gridLeanRef = useRef(null);
 
+  const isPresentRef = useRef(isPresent);
+  isPresentRef.current = isPresent;
   const categoryRef = useRef(category);
   categoryRef.current = category;
 
   // Sync external URL ?category= changes (e.g., PDP breadcrumb /shop?category=... or back/forward)
   useEffect(() => {
-    if (categoryRef.current === urlCategory) return;
+    if (!isPresent || categoryRef.current === urlCategory) return;
     setCategory(urlCategory);
     setPage(1);
     setPageDirection(0);
-  }, [urlCategory]);
+  }, [isPresent, urlCategory]);
 
   const scrollToCatalog = useCallback(() => {
     const target = document.getElementById("catalog-grid");
@@ -248,6 +251,7 @@ export function HomePage({ isShop = false }) {
   }, [searchInput, searchQuery]);
 
   const fetchProducts = useCallback(async () => {
+    if (!isPresentRef.current) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -264,7 +268,7 @@ export function HomePage({ isShop = false }) {
     if (maxPrice) params.set("maxPrice", maxPrice);
 
     const res = await apiRequest(`/products?${params.toString()}`, { signal: controller.signal });
-    if (res.aborted || reqId !== requestIdRef.current) return;
+    if (!isPresentRef.current || res.aborted || reqId !== requestIdRef.current) return;
 
     setLoading(false);
     if (!res.ok) {

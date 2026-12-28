@@ -326,17 +326,17 @@ export function HeroSection({
         }
       });
 
-      // Scroll-linked parallax on hero image (yPercent: -7 -> 7)
+      // Scroll-linked parallax on hero image (yPercent: 0 -> -10)
       if (heroImgParallaxRef.current) {
         gsap.fromTo(
           heroImgParallaxRef.current,
-          { yPercent: -7 },
+          { yPercent: 0 },
           {
-            yPercent: 7,
+            yPercent: -10,
             ease: "none",
             scrollTrigger: {
               trigger: hero,
-              start: "top bottom",
+              start: "top top",
               end: "bottom top",
               scrub: true,
             },
@@ -584,11 +584,11 @@ export function HeroSection({
         </div>
 
         <div className="relative flex flex-col">
-          <div className="relative z-10 h-40 overflow-hidden rounded-none bg-[#e7dfcd] dark:bg-[#85816f] sm:h-52 sm:flex-1 sm:rounded-b-xl md:h-auto md:min-h-[370px] md:rounded-xl md:rounded-bl-none">
+          <div className="relative z-10 aspect-[4/3] w-full overflow-hidden rounded-none bg-[#e7dfcd] dark:bg-[#85816f] sm:aspect-auto sm:h-72 sm:rounded-b-xl md:h-auto md:min-h-[370px] md:flex-1 md:rounded-xl md:rounded-bl-none">
             {/* Separated transform wrappers prevent GSAP scroll/mouse/Ken Burns collisions */}
             <div
               ref={heroImgParallaxRef}
-              className="pointer-events-none absolute -inset-x-2 -inset-y-[10%]"
+              className="pointer-events-none absolute -inset-x-2 top-0 -bottom-[12%]"
             >
               <div ref={heroImgMouseRef} className="h-full w-full">
                 <div ref={heroImgScaleRef} className="h-full w-full">
@@ -598,7 +598,7 @@ export function HeroSection({
                     loading="eager"
                     fetchPriority="high"
                     decoding="async"
-                    className="h-full w-full object-cover dark:opacity-90"
+                    className="h-full w-full object-cover object-top dark:opacity-90"
                   />
                 </div>
               </div>

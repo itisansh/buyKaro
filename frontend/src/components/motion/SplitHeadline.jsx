@@ -86,6 +86,7 @@ export function SplitHeadline({
       let cancelled = false;
       let splitInstance = null;
       let activeTween = null;
+      let hasStarted = false;
       let hasCompleted = false;
       let waitedForFonts = false;
 
@@ -113,15 +114,29 @@ export function SplitHeadline({
 
             if (!targets || targets.length === 0) return undefined;
 
-            // After a one-shot reveal finishes, keep re-split text visible on resize.
-            if (once && hasCompleted) {
+            // After a one-shot reveal starts, keep re-split text visible on font/scrollbar shifts.
+            if (once && (hasCompleted || hasStarted)) {
+              if (activeTween) {
+                activeTween.kill();
+                activeTween = null;
+              }
               gsap.set(targets, { clearProps: "transform,opacity" });
+              if (!hasCompleted) {
+                hasCompleted = true;
+                if (typeof onCompleteRef.current === "function") {
+                  onCompleteRef.current();
+                }
+              }
               return undefined;
             }
 
             if (activeTween) {
               activeTween.kill();
               activeTween = null;
+            }
+
+            if (!triggerOnScroll) {
+              hasStarted = true;
             }
 
             activeTween = gsap.from(targets, {
@@ -139,6 +154,9 @@ export function SplitHeadline({
                     once,
                   }
                 : undefined,
+              onStart: () => {
+                hasStarted = true;
+              },
               onComplete: () => {
                 hasCompleted = true;
                 if (typeof onCompleteRef.current === "function") {
