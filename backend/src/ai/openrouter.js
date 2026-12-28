@@ -5,7 +5,7 @@ async function askOpenRouter(
   message,
   safeHistory,
   matchedProducts,
-  { catalogNames = [], fetchImpl = fetch } = {},
+  { catalogNames = [], fetchImpl = fetch, timeoutMs = OPENROUTER_TIMEOUT_MS } = {},
 ) {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   const model = process.env.OPENROUTER_MODEL?.trim();
@@ -15,7 +15,7 @@ async function askOpenRouter(
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), OPENROUTER_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const suppliedProducts = matchedProducts.map(({ id, name, price, category, stock }) => ({

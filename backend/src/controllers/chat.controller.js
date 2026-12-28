@@ -3,7 +3,8 @@ import {
   sanitizeHistory,
   findRelevantProducts,
   buildFallbackReply,
-  askOpenRouter,
+  getAvailableProviders,
+  askAI,
 } from "../ai/index.js";
 
 const CATALOG_NAMES_TTL_MS = 60 * 1000;
@@ -19,17 +20,36 @@ async function getCatalogNames() {
   return cachedCatalogNames;
 }
 
+function handleGetModels(_req, res) {
+  res.set("Cache-Control", "no-store");
+  return res.json({
+    ok: true,
+    defaultProvider: "auto",
+    models: getAvailableProviders(),
+  });
+}
+
 async function handleChat(req, res) {
-  const { message, history } = req.validated.body;
+  const { message, history, provider } = req.validated.body;
   const safeHistory = sanitizeHistory(history);
   const [matchedProducts, catalogNames] = await Promise.all([
     findRelevantProducts(message),
     getCatalogNames(),
   ]);
-  const aiReply = await askOpenRouter(message, safeHistory, matchedProducts, { catalogNames });
-  const reply = aiReply || await buildFallbackReply(matchedProducts, undefined, message);
+  const aiResult = await askAI(message, safeHistory, matchedProducts, {
+    provider,
+    catalogNames,
+  });
+  const reply = aiResult.reply || await buildFallbackReply(matchedProducts, undefined, message);
 
-  return res.json({ ok: true, reply, products: matchedProducts, source: aiReply ? "ai" : "fallback" });
+  return res.json({
+    ok: true,
+    reply,
+    products: matchedProducts,
+    source: aiResult.reply ? "ai" : "fallback",
+    provider: aiResult.reply ? aiResult.provider : "fallback",
+    requestedProvider: provider,
+  });
 }
 
-export { handleChat };
+export { handleGetModels, handleChat };

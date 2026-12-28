@@ -33,7 +33,17 @@ User: what is the weather today
 Assistant: I can only help with shopping on buyKaro \u2014 tell me a product, category, or budget and I'll find it for you.`;
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
+const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
+
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
+
+const DEFAULT_PROVIDER_ORDER = ["gemini", "nvidia", "openrouter"];
+const PROVIDER_IDS = ["auto", "gemini", "nvidia", "openrouter"];
+
 const OPENROUTER_TIMEOUT_MS = 15000;
+const AUTO_PROVIDER_TIMEOUT_MS = 6000;
 const MAX_MESSAGE_LENGTH = 500;
 const MAX_HISTORY_ITEMS = 6;
 const MAX_MATCHED_PRODUCTS = 5;
@@ -90,7 +100,14 @@ const CATEGORY_SYNONYMS = {
 export {
   SYSTEM_PROMPT,
   OPENROUTER_URL,
+  NVIDIA_URL,
+  GEMINI_BASE_URL,
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_NVIDIA_MODEL,
+  DEFAULT_PROVIDER_ORDER,
+  PROVIDER_IDS,
   OPENROUTER_TIMEOUT_MS,
+  AUTO_PROVIDER_TIMEOUT_MS,
   MAX_MESSAGE_LENGTH,
   MAX_HISTORY_ITEMS,
   MAX_MATCHED_PRODUCTS,

@@ -8,7 +8,12 @@ import {
   buildFallbackReply,
   cleanAiReply,
   askOpenRouter,
+  askGemini,
+  askNvidia,
+  askAI,
+  getAvailableProviders,
 } from "../src/ai/index.js";
+import { chatBodySchema } from "../src/validators/chat.validator.js";
 
 test("SYSTEM_PROMPT includes explicit out-of-stock grounding rule", () => {
   assert.match(SYSTEM_PROMPT, /stock 0 \(inStock: false\)/i);
@@ -220,4 +225,212 @@ test("buildFallbackReply answers greetings, Hinglish intros, thanks, and single 
     await buildFallbackReply([{ id: 1, name: "Wireless Mouse", price: 799, stock: 45 }], [], "Mouse dila do"),
     /\*\*Wireless Mouse\*\* at ₹799 \(45 in stock\)/,
   );
+});
+
+function withEnv(overrides, fn) {
+  const prev = {};
+  for (const [key, val] of Object.entries(overrides)) {
+    prev[key] = process.env[key];
+    if (val === undefined) delete process.env[key];
+    else process.env[key] = val;
+  }
+  const restore = () => {
+    for (const [key, val] of Object.entries(prev)) {
+      if (val === undefined) delete process.env[key];
+      else process.env[key] = val;
+    }
+  };
+  try {
+    const out = fn();
+    if (out && typeof out.finally === "function") return out.finally(restore);
+    restore();
+    return out;
+  } catch (err) {
+    restore();
+    throw err;
+  }
+}
+
+test("askGemini sends x-goog-api-key header, strips thought parts, and skips leading model turns", async () => {
+  await withEnv(
+    { GEMINI_API_KEY: "gem-test-key", GEMINI_MODEL: "gemini-3.5-flash-lite" },
+    async () => {
+      let seenUrl = "";
+      let seenHeaders = null;
+      let seenBody = null;
+      const fetchImpl = async (url, init) => {
+        seenUrl = url;
+        seenHeaders = init.headers;
+        seenBody = JSON.parse(init.body);
+        return {
+          ok: true,
+          async json() {
+            return {
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      { text: "internal reasoning", thought: true },
+                      { text: "Found **Wireless Mouse** at ₹799." },
+                    ],
+                  },
+                },
+              ],
+            };
+          },
+        };
+      };
+
+      const matched = [{ id: 1, name: "Wireless Mouse", price: 799, category: "Electronics", stock: 5 }];
+      const reply = await askGemini(
+        "mouse under 1000",
+        [
+          { role: "assistant", content: "Welcome!" },
+          { role: "user", content: "hi" },
+          { role: "assistant", content: "Hey!" },
+        ],
+        matched,
+        { catalogNames: ["Wireless Mouse"], fetchImpl },
+      );
+
+      assert.equal(reply, "Found **Wireless Mouse** at ₹799.");
+      assert.match(seenUrl, /gemini-3\.5-flash-lite:generateContent$/);
+      assert.ok(!seenUrl.includes("gem-test-key"));
+      assert.equal(seenHeaders["x-goog-api-key"], "gem-test-key");
+      assert.equal(seenBody.generationConfig.thinkingConfig.thinkingLevel, "MINIMAL");
+      assert.equal(seenBody.contents[0].role, "user");
+      assert.equal(seenBody.contents.at(-1).role, "user");
+    },
+  );
+});
+
+test("askNvidia disables thinking and enforces guardrails", async () => {
+  await withEnv(
+    { NVIDIA_API_KEY: "nv-test-key", NVIDIA_MODEL: "nvidia/nemotron-3.5-lightning-30b-a3b" },
+    async () => {
+      let seenUrl = "";
+      let seenBody = null;
+      const fetchImpl = async (url, init) => {
+        seenUrl = url;
+        seenBody = JSON.parse(init.body);
+        return {
+          ok: true,
+          async json() {
+            return {
+              choices: [{ message: { content: "Found **Wireless Mouse** at ₹799." } }],
+            };
+          },
+        };
+      };
+
+      const matched = [{ id: 1, name: "Wireless Mouse", price: 799, category: "Electronics", stock: 5 }];
+      const reply = await askNvidia("mouse", [], matched, { catalogNames: ["Wireless Mouse"], fetchImpl });
+
+      assert.equal(reply, "Found **Wireless Mouse** at ₹799.");
+      assert.equal(seenUrl, "https://integrate.api.nvidia.com/v1/chat/completions");
+      assert.deepEqual(seenBody.chat_template_kwargs, { enable_thinking: false });
+      assert.equal(seenBody.model, "nvidia/nemotron-3.5-lightning-30b-a3b");
+    },
+  );
+});
+
+test("askAI routes Gemini -> NVIDIA -> OpenRouter in auto mode and respects explicit provider", async () => {
+  await withEnv(
+    {
+      GEMINI_API_KEY: "gem-key",
+      GEMINI_MODEL: "gemini-3.5-flash-lite",
+      NVIDIA_API_KEY: "nv-key",
+      NVIDIA_MODEL: "nvidia/nemotron-3.5-lightning-30b-a3b",
+      OPENROUTER_API_KEY: "or-key",
+      OPENROUTER_MODEL: "openrouter/test",
+    },
+    async () => {
+      const matched = [{ id: 1, name: "Wireless Mouse", price: 799, category: "Electronics", stock: 5 }];
+
+      // 1. Auto uses Gemini first and stops.
+      const calls1 = [];
+      const res1 = await askAI("mouse", [], matched, {
+        provider: "auto",
+        fetchImpl: async (url) => {
+          calls1.push(url);
+          if (url.includes("generativelanguage")) {
+            return { ok: true, async json() { return { candidates: [{ content: { parts: [{ text: "Found **Wireless Mouse** at ₹799." }] } }] }; } };
+          }
+          throw new Error("Should not call fallback when Gemini succeeds");
+        },
+      });
+      assert.equal(res1.provider, "gemini");
+      assert.deepEqual(res1.attempted, ["gemini"]);
+      assert.equal(calls1.length, 1);
+
+      // 2. Auto falls back Gemini -> NVIDIA when Gemini fails.
+      const res2 = await askAI("mouse", [], matched, {
+        provider: "auto",
+        fetchImpl: async (url) => {
+          if (url.includes("generativelanguage")) {
+            return { ok: false, status: 429, async text() { return "quota"; } };
+          }
+          if (url.includes("nvidia.com")) {
+            return { ok: true, async json() { return { choices: [{ message: { content: "Found **Wireless Mouse** at ₹799." } }] }; } };
+          }
+          throw new Error("Should not call OpenRouter when NVIDIA succeeds");
+        },
+      });
+      assert.equal(res2.provider, "nvidia");
+      assert.deepEqual(res2.attempted, ["gemini", "nvidia"]);
+
+      // 3. Auto falls back to OpenRouter last.
+      const res3 = await askAI("mouse", [], matched, {
+        provider: "auto",
+        fetchImpl: async (url) => {
+          if (url.includes("generativelanguage") || url.includes("nvidia.com")) {
+            return { ok: false, status: 503, async text() { return "down"; } };
+          }
+          return { ok: true, async json() { return { choices: [{ message: { content: "Found **Wireless Mouse** at ₹799." } }] }; } };
+        },
+      });
+      assert.equal(res3.provider, "openrouter");
+      assert.deepEqual(res3.attempted, ["gemini", "nvidia", "openrouter"]);
+
+      // 4. Explicit provider only calls that provider.
+      const res4 = await askAI("mouse", [], matched, {
+        provider: "nvidia",
+        fetchImpl: async (url) => {
+          if (url.includes("nvidia.com")) {
+            return { ok: true, async json() { return { choices: [{ message: { content: "Found **Wireless Mouse** at ₹799." } }] }; } };
+          }
+          throw new Error(`Unexpected provider call: ${url}`);
+        },
+      });
+      assert.equal(res4.provider, "nvidia");
+      assert.deepEqual(res4.attempted, ["nvidia"]);
+    },
+  );
+});
+
+test("getAvailableProviders reports configured state without exposing keys and chatBodySchema validates provider", () => {
+  withEnv(
+    {
+      GEMINI_API_KEY: "secret-gem-key",
+      GEMINI_MODEL: "",
+      NVIDIA_API_KEY: "",
+      NVIDIA_MODEL: "",
+      OPENROUTER_API_KEY: "secret-or-key",
+      OPENROUTER_MODEL: "model-x",
+    },
+    () => {
+      const providers = getAvailableProviders();
+      const json = JSON.stringify(providers);
+      assert.ok(!json.includes("secret-gem-key"));
+      assert.ok(!json.includes("secret-or-key"));
+      assert.equal(providers.find((p) => p.id === "auto").configured, true);
+      assert.equal(providers.find((p) => p.id === "gemini").configured, true);
+      assert.equal(providers.find((p) => p.id === "nvidia").configured, false);
+      assert.equal(providers.find((p) => p.id === "openrouter").configured, true);
+    },
+  );
+
+  assert.equal(chatBodySchema.parse({ message: "hi" }).provider, "auto");
+  assert.equal(chatBodySchema.parse({ message: "hi", provider: "nvidia" }).provider, "nvidia");
+  assert.throws(() => chatBodySchema.parse({ message: "hi", provider: "unknown" }));
 });

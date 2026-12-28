@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MessageCircle, X, Send, Sparkles } from "lucide-react";
+import { MessageCircle, X, Send, Sparkles, ChevronDown, Check, Cpu } from "lucide-react";
 import { apiRequest } from "@/lib/api.js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,41 @@ import { useVisualViewport } from "./useVisualViewport.js";
 
 const MAX_CLIENT_HISTORY = 6;
 const MAX_MESSAGE_LENGTH = 500;
+const MODEL_STORAGE_KEY = "buykaro_chat_provider";
 const WELCOME_CHIPS = ["Fashion under 1000", "Best products", "Electronics", "Gym items"];
+
+const DEFAULT_MODELS = [
+  { id: "auto", label: "Auto", description: "Gemini → Nemotron → OpenRouter", configured: true },
+  { id: "gemini", label: "Gemini Flash-Lite", description: "Primary", configured: false },
+  { id: "nvidia", label: "Nemotron Lightning", description: "Fallback", configured: false },
+  { id: "openrouter", label: "OpenRouter", description: "Backup", configured: false },
+];
+
+const PROVIDER_LABELS = {
+  gemini: "Gemini Flash-Lite",
+  nvidia: "Nemotron Lightning",
+  openrouter: "OpenRouter",
+  fallback: "Quick search",
+};
+
+function readStoredProvider() {
+  if (typeof window === "undefined") return "auto";
+  try {
+    const value = window.localStorage.getItem(MODEL_STORAGE_KEY);
+    if (value && DEFAULT_MODELS.some((m) => m.id === value)) return value;
+  } catch {
+    // Ignore storage access errors.
+  }
+  return "auto";
+}
+
+function writeStoredProvider(value) {
+  try {
+    window.localStorage.setItem(MODEL_STORAGE_KEY, value);
+  } catch {
+    // Ignore storage access errors.
+  }
+}
 
 const INITIAL_MESSAGES = [
   {
@@ -26,13 +60,26 @@ export function ChatbotWidget() {
   const [chatHistory, setChatHistory] = useState([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [models, setModels] = useState(DEFAULT_MODELS);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState(readStoredProvider);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
 
   const panelRef = useRef(null);
   const toggleRef = useRef(null);
   const inputRef = useRef(null);
+  const modelPickerRef = useRef(null);
+  const modelTriggerRef = useRef(null);
+  const modelMenuRef = useRef(null);
+  const msgIdRef = useRef(0);
   const messagesEndRef = useRef(null);
   const historyPushedRef = useRef(false);
   const { height: viewportHeight, offsetTop: viewportOffsetTop, isDesktop } = useVisualViewport();
+
+  const nextMsgId = (prefix) => {
+    msgIdRef.current += 1;
+    return `${prefix}_${msgIdRef.current}`;
+  };
 
   const isDesktopFinePointer = () =>
     typeof window !== "undefined" && window.matchMedia("(min-width: 640px) and (pointer: fine)").matches;
@@ -49,6 +96,7 @@ export function ChatbotWidget() {
   }, []);
 
   const closePanel = useCallback(({ fromPopState = false } = {}) => {
+    setModelMenuOpen(false);
     setOpen(false);
     if (historyPushedRef.current && !fromPopState) {
       historyPushedRef.current = false;
@@ -58,6 +106,49 @@ export function ChatbotWidget() {
     }
     toggleRef.current?.focus({ preventScroll: true });
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setModelsLoading(true);
+
+    apiRequest("/chat/models", { signal: controller.signal }).then((res) => {
+      if (controller.signal.aborted) return;
+      setModelsLoading(false);
+      if (!res.ok || !Array.isArray(res.models) || !res.models.length) return;
+      setModels(res.models);
+      setSelectedProvider((current) => {
+        const match = res.models.find((m) => m.id === current);
+        if (match && (match.id === "auto" || match.configured)) return current;
+        writeStoredProvider("auto");
+        return "auto";
+      });
+    });
+
+    return () => {
+      controller.abort();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!modelMenuOpen) return;
+
+    // Move focus to the selected (or first enabled) item when menu opens.
+    requestAnimationFrame(() => {
+      const items = modelMenuRef.current?.querySelectorAll('[role="menuitemradio"]:not([disabled])');
+      if (!items?.length) return;
+      const checked = modelMenuRef.current.querySelector('[role="menuitemradio"][aria-checked="true"]:not([disabled])');
+      (checked || items[0]).focus({ preventScroll: true });
+    });
+
+    const onPointerDown = (event) => {
+      if (modelPickerRef.current && !modelPickerRef.current.contains(event.target)) {
+        setModelMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [modelMenuOpen]);
 
   // Lock background page scroll while full-screen mobile sheet is open.
   useEffect(() => {
@@ -82,6 +173,11 @@ export function ChatbotWidget() {
     const onKeyDown = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        if (modelMenuOpen) {
+          setModelMenuOpen(false);
+          modelTriggerRef.current?.focus({ preventScroll: true });
+          return;
+        }
         closePanel();
         return;
       }
@@ -102,40 +198,74 @@ export function ChatbotWidget() {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, closePanel]);
+  }, [open, closePanel, modelMenuOpen]);
 
   useEffect(() => {
     if (open) messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, sending, open]);
 
-  const sendMessage = async (rawText, { isRetry = false, retryHistory = null } = {}) => {
+  const handleModelMenuKeyDown = (event) => {
+    const items = [...(modelMenuRef.current?.querySelectorAll('[role="menuitemradio"]:not([disabled])') || [])];
+    if (!items.length) return;
+
+    const currentIndex = items.indexOf(document.activeElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(currentIndex + 1) % items.length].focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(currentIndex - 1 + items.length) % items.length].focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0].focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1].focus();
+    }
+  };
+
+  const handleSelectProvider = (providerId) => {
+    setSelectedProvider(providerId);
+    writeStoredProvider(providerId);
+    setModelMenuOpen(false);
+    modelTriggerRef.current?.focus({ preventScroll: true });
+  };
+
+  const activeModel = models.find((m) => m.id === selectedProvider) || models[0];
+
+  const sendMessage = async (
+    rawText,
+    { isRetry = false, retryHistory = null, retryProvider = null } = {},
+  ) => {
     const text = String(rawText ?? "").trim();
     if (!text || sending) return;
     const reqHistory = Array.isArray(retryHistory) ? retryHistory : chatHistory;
+    const reqProvider = retryProvider || selectedProvider;
 
     if (text.length > MAX_MESSAGE_LENGTH) {
       setMessages((prev) => [
         ...prev,
         {
-          id: `err_${Date.now()}`,
+          id: nextMsgId("err"),
           role: "error",
           text: `Keep your message under ${MAX_MESSAGE_LENGTH} characters.`,
           retryText: text.slice(0, MAX_MESSAGE_LENGTH),
           retryHistory: reqHistory,
+          retryProvider: reqProvider,
         },
       ]);
       return;
     }
 
     if (!isRetry) {
-      setMessages((prev) => [...prev, { id: `u_${Date.now()}`, role: "user", text, products: [] }]);
+      setMessages((prev) => [...prev, { id: nextMsgId("u"), role: "user", text, products: [] }]);
       setInput("");
     }
 
     setSending(true);
     const res = await apiRequest("/chat", {
       method: "POST",
-      body: { message: text, history: reqHistory },
+      body: { message: text, history: reqHistory, provider: reqProvider },
     });
     setSending(false);
 
@@ -147,11 +277,12 @@ export function ChatbotWidget() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `err_${Date.now()}`,
+          id: nextMsgId("err"),
           role: "error",
           text: res.message || "Could not get a reply right now.",
           retryText: text,
           retryHistory: reqHistory,
+          retryProvider: reqProvider,
         },
       ]);
       return;
@@ -165,10 +296,11 @@ export function ChatbotWidget() {
     setMessages((prev) => [
       ...prev,
       {
-        id: `a_${Date.now()}`,
+        id: nextMsgId("a"),
         role: "assistant",
         text: replyText,
         products: Array.isArray(res.products) ? res.products : [],
+        provider: typeof res.provider === "string" ? res.provider : null,
       },
     ]);
 
@@ -221,6 +353,86 @@ export function ChatbotWidget() {
             </Button>
           </div>
 
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card/80 px-4 py-2">
+            <div ref={modelPickerRef} className="relative">
+              <button
+                ref={modelTriggerRef}
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={modelMenuOpen}
+                aria-controls="chatbot-model-menu"
+                aria-label="Choose AI model"
+                onClick={() => setModelMenuOpen((prev) => !prev)}
+                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 text-[11px] font-medium text-foreground transition-colors hover:border-[#292923] hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ac6bd1]"
+              >
+                <Cpu className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{activeModel?.label || "Auto"}</span>
+                <ChevronDown
+                  className={`h-3 w-3 shrink-0 transition-transform ${modelMenuOpen ? "rotate-180" : ""}`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {modelMenuOpen && (
+                <div
+                  ref={modelMenuRef}
+                  id="chatbot-model-menu"
+                  role="menu"
+                  aria-label="AI models"
+                  onKeyDown={handleModelMenuKeyDown}
+                  className="absolute left-0 top-full z-20 mt-1.5 w-60 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+                >
+                  {models.map((model) => {
+                    const selected = model.id === selectedProvider;
+                    const disabled = model.id !== "auto" && !model.configured;
+                    return (
+                      <button
+                        key={model.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        disabled={disabled}
+                        onClick={() => handleSelectProvider(model.id)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
+                          disabled
+                            ? "cursor-not-allowed opacity-50"
+                            : selected
+                              ? "bg-primary text-primary-foreground"
+                              : "hover:bg-secondary"
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-medium">{model.label}</span>
+                          <span
+                            className={`block truncate text-[10px] ${
+                              selected ? "text-primary-foreground/80" : "text-muted-foreground"
+                            }`}
+                          >
+                            {modelsLoading && model.id !== "auto"
+                              ? "Checking..."
+                              : disabled
+                                ? "API key not set"
+                                : model.description}
+                          </span>
+                        </span>
+                        {selected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <span className="truncate text-[10px] text-muted-foreground">
+              {modelsLoading
+                ? "Checking models..."
+                : selectedProvider === "auto"
+                  ? "Auto fallback"
+                  : activeModel?.configured
+                    ? activeModel.description
+                    : "No key"}
+            </span>
+          </div>
+
           <div
             role="log"
             aria-live="polite"
@@ -250,7 +462,11 @@ export function ChatbotWidget() {
                       size="sm"
                       onClick={() => {
                         setMessages((prev) => prev.filter((m) => m.id !== msg.id));
-                        sendMessage(msg.retryText, { isRetry: true, retryHistory: msg.retryHistory });
+                        sendMessage(msg.retryText, {
+                          isRetry: true,
+                          retryHistory: msg.retryHistory,
+                          retryProvider: msg.retryProvider,
+                        });
                       }}
                       className="mt-2 h-7 border-[var(--danger-border)] bg-card px-2.5 text-[11px]"
                     >
@@ -264,6 +480,11 @@ export function ChatbotWidget() {
                 <div key={msg.id} className="space-y-2">
                   <div className="max-w-[92%] rounded-2xl rounded-bl-sm border border-border bg-secondary px-3.5 py-2.5 text-foreground">
                     <ChatbotMessage role="assistant" text={msg.text} />
+                    {msg.provider && PROVIDER_LABELS[msg.provider] && (
+                      <p className="mt-1.5 text-[10px] text-muted-foreground">
+                        Answered by {PROVIDER_LABELS[msg.provider]}
+                      </p>
+                    )}
                   </div>
                   {msg.products?.length > 0 && (
                     <div className="space-y-2">

@@ -269,10 +269,14 @@ test(
     assert.match(mongoUri, /^mongodb/);
     const prevKeyId = process.env.RAZORPAY_KEY_ID;
     const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+    const prevGeminiKey = process.env.GEMINI_API_KEY;
+    const prevNvidiaKey = process.env.NVIDIA_API_KEY;
     const prevOpenRouterKey = process.env.OPENROUTER_API_KEY;
     const prevOpenRouterModel = process.env.OPENROUTER_MODEL;
     process.env.RAZORPAY_KEY_ID = "";
     process.env.RAZORPAY_KEY_SECRET = "";
+    process.env.GEMINI_API_KEY = "";
+    process.env.NVIDIA_API_KEY = "";
     process.env.OPENROUTER_API_KEY = "";
     process.env.OPENROUTER_MODEL = "";
 
@@ -381,6 +385,8 @@ test(
 
     process.env.RAZORPAY_KEY_ID = prevKeyId;
     process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
+    process.env.GEMINI_API_KEY = prevGeminiKey;
+    process.env.NVIDIA_API_KEY = prevNvidiaKey;
     process.env.OPENROUTER_API_KEY = prevOpenRouterKey;
     process.env.OPENROUTER_MODEL = prevOpenRouterModel;
   } finally {
