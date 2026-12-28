@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_MESSAGE_LENGTH } from "../services/chat.service.js";
+import { MAX_MESSAGE_LENGTH } from "../ai/index.js";
 
 const chatBodySchema = z.object({
   message: z

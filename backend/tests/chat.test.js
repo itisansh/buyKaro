@@ -7,7 +7,7 @@ import {
   findRelevantProducts,
   cleanAiReply,
   askOpenRouter,
-} from "../src/services/chat.service.js";
+} from "../src/ai/index.js";
 
 test("SYSTEM_PROMPT includes explicit out-of-stock grounding rule", () => {
   assert.match(SYSTEM_PROMPT, /stock 0 \(inStock: false\)/i);

@@ -17,9 +17,8 @@ import {
   extractPriceBudget,
   normalizeToken,
   tokenizeQuery,
-  checkRateLimit,
   cleanAiReply,
-} from "../src/services/chat.service.js";
+} from "../src/ai/index.js";
 
 test("mongoose models validate required fields, enums, and defaults", async () => {
   // User model
@@ -151,12 +150,6 @@ test("chatbot prompt, history sanitization, budget parsing, token normalization,
   assert.equal(normalizeToken("shoes"), "shoe");
   assert.equal(normalizeToken("watches"), "watch");
   assert.ok(!tokenizeQuery("look at wireless mouse").includes("at"));
-
-  const key = `test-user-${Date.now()}`;
-  for (let i = 0; i < 20; i++) {
-    assert.equal(checkRateLimit(key), true);
-  }
-  assert.equal(checkRateLimit(key), false);
 });
 
 test("connectDB and createApp fail fast when required env vars are missing", async () => {
@@ -175,15 +168,20 @@ test("http routes serve pages, redirects, json errors, and protect private route
       const response = await fetch(`${baseUrl}${path}`);
       assert.equal(response.status, 200, path);
       assert.match(response.headers.get("content-type"), /text\/html/);
+      const html = await response.text();
+      assert.ok(html.includes('<div id="root"></div>'), `${path} should serve React SPA root`);
+      assert.ok(html.includes("/theme-init.js"), `${path} should load external theme-init.js`);
+      assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), `${path} must not contain inline <script>`);
+      assert.ok(!/\bonerror\s*=/i.test(html), `${path} must not contain inline onerror=`);
     }
 
-    const cartHtml = await (await fetch(`${baseUrl}/cart`)).text();
-    assert.ok(cartHtml.includes("https://checkout.razorpay.com/v1/checkout.js"));
-
-    for (const path of ["/home", "/shop", "/cart", "/orders", "/products/1"]) {
-      const html = await (await fetch(`${baseUrl}${path}`)).text();
-      assert.ok(html.includes("/js/chatbot.js"), `${path} should load chatbot.js`);
+    for (const path of ["/cart", "/orders", "/admin"]) {
+      const res = await fetch(`${baseUrl}${path}`);
+      assert.equal(res.headers.get("cache-control"), "no-store", `${path} should set Cache-Control: no-store`);
     }
+
+    const themeInitRes = await fetch(`${baseUrl}/theme-init.js`);
+    assert.equal(themeInitRes.status, 200);
 
     for (const [oldPath, newPath] of [
       ["/", "/home"],
@@ -229,7 +227,22 @@ test("http routes serve pages, redirects, json errors, and protect private route
     const homeRes = await fetch(`${baseUrl}/home`);
     assert.equal(homeRes.headers.get("x-powered-by"), null);
     assert.equal(homeRes.headers.get("x-content-type-options"), "nosniff");
-    assert.ok(homeRes.headers.get("content-security-policy"));
+    const csp = homeRes.headers.get("content-security-policy") || "";
+    assert.ok(csp, "CSP header should be present");
+    const scriptSrc = csp.match(/script-src[^;]*/i)?.[0] || "";
+    assert.ok(scriptSrc.includes("'self'"), "script-src should allow 'self'");
+    assert.ok(!scriptSrc.includes("'unsafe-inline'"), "script-src must not allow 'unsafe-inline'");
+
+    const corsAllowed = await fetch(`${baseUrl}/api/products?page=bad`, {
+      headers: { Origin: "http://localhost:5173" },
+    });
+    assert.equal(corsAllowed.headers.get("access-control-allow-origin"), "http://localhost:5173");
+    assert.equal(corsAllowed.headers.get("access-control-allow-credentials"), "true");
+
+    const corsBlocked = await fetch(`${baseUrl}/api/products?page=bad`, {
+      headers: { Origin: "https://evil.example.com" },
+    });
+    assert.equal(corsBlocked.headers.get("access-control-allow-origin"), null);
 
     const overflowPage = await fetch(`${baseUrl}/api/products?page=9999999999999`);
     assert.equal(overflowPage.status, 400);

@@ -12,6 +12,8 @@ import {
   releaseStockForItems,
   releaseExpiredReservations,
   releaseUserPendingReservations,
+} from "../services/stock.service.js";
+import {
   validateCartAndSnapshot,
   createPendingOrderRecord,
   commitPaidOrder,

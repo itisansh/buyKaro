@@ -4,7 +4,7 @@ import {
   findRelevantProducts,
   buildFallbackReply,
   askOpenRouter,
-} from "../services/chat.service.js";
+} from "../ai/index.js";
 
 const CATALOG_NAMES_TTL_MS = 60 * 1000;
 let cachedCatalogNames = [];

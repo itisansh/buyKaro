@@ -3,8 +3,13 @@ import { Order } from "../models/order.model.js";
 import { User } from "../models/user.model.js";
 import { getNextId } from "../models/counter.model.js";
 import { refundRazorpayPayment } from "./razorpay.service.js";
-
-const RESERVATION_TTL_MS = 15 * 60 * 1000;
+import {
+  RESERVATION_TTL_MS,
+  reserveStockForItems,
+  releaseStockForItems,
+  releaseExpiredReservations,
+  releaseUserPendingReservations,
+} from "./stock.service.js";
 
 function roundCurrency(value) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -20,11 +25,11 @@ function stripMongoFields(doc) {
 async function buildCartView(userCart) {
   if (!Array.isArray(userCart) || !userCart.length) return [];
 
-  const ids = [...new Set(userCart.map(item => item.id))];
+  const ids = [...new Set(userCart.map((item) => item.id))];
   const products = await Product.find({ id: { $in: ids } }, { _id: 0, __v: 0 }).lean();
-  const productMap = new Map(products.map(product => [product.id, product]));
+  const productMap = new Map(products.map((product) => [product.id, product]));
 
-  return userCart.map(item => {
+  return userCart.map((item) => {
     const product = productMap.get(item.id);
     if (!product) {
       return {
@@ -37,11 +42,7 @@ async function buildCartView(userCart) {
       };
     }
 
-    return {
-      ...product,
-      quantity: item.quantity,
-      available: true,
-    };
+    return { ...product, quantity: item.quantity, available: true };
   });
 }
 
@@ -66,14 +67,9 @@ function computeOrderSnapshot(cart, productMap) {
     }
   }
 
-  const items = cart.map(item => {
+  const items = cart.map((item) => {
     const product = productMap.get(item.id);
-    return {
-      id: product.id,
-      name: product.name,
-      price: product.price,
-      quantity: item.quantity,
-    };
+    return { id: product.id, name: product.name, price: product.price, quantity: item.quantity };
   });
 
   const total = roundCurrency(items.reduce((sum, item) => sum + item.price * item.quantity, 0));
@@ -93,82 +89,10 @@ async function validateCartAndSnapshot(userCart) {
   if (!Array.isArray(userCart) || !userCart.length) {
     return { status: 400, error: "Your cart is empty." };
   }
-
-  const ids = [...new Set(userCart.map(item => item.id))];
+  const ids = [...new Set(userCart.map((item) => item.id))];
   const products = await Product.find({ id: { $in: ids } }, { _id: 0, __v: 0 }).lean();
-  const productMap = new Map(products.map(product => [product.id, product]));
-
+  const productMap = new Map(products.map((product) => [product.id, product]));
   return computeOrderSnapshot(userCart, productMap);
-}
-
-async function reserveStockForItems(items) {
-  const reserved = [];
-  for (const item of items) {
-    const validQty = Number.isSafeInteger(item.quantity) && item.quantity >= 1;
-    const res = validQty
-      ? await Product.updateOne(
-          { id: item.id, stock: { $gte: item.quantity } },
-          { $inc: { stock: -item.quantity, __v: 1 } },
-        )
-      : { modifiedCount: 0 };
-
-    if (res.modifiedCount !== 1) {
-      await releaseStockForItems(reserved);
-      return {
-        ok: false,
-        failedItem: item,
-        message: `${item.name} is no longer available in that quantity. Please update your cart.`,
-      };
-    }
-    reserved.push({ id: item.id, quantity: item.quantity });
-  }
-  return { ok: true, reserved };
-}
-
-async function releaseStockForItems(items) {
-  for (const item of items) {
-    await Product.updateOne(
-      { id: item.id },
-      { $inc: { stock: item.quantity, __v: 1 } },
-    ).catch((err) => console.error("Stock release failed for product", item.id, err));
-  }
-}
-
-async function releaseExpiredReservations(limit = 20) {
-  const now = new Date();
-  for (let i = 0; i < limit; i++) {
-    const expired = await Order.findOneAndUpdate(
-      { status: "pending", stockReserved: true, expiresAt: { $lte: now } },
-      {
-        $set: {
-          status: "expired",
-          stockReserved: false,
-          failureReason: "Payment session expired.",
-        },
-      },
-      { returnDocument: "before" },
-    );
-    if (!expired) break;
-    await releaseStockForItems(expired.items);
-  }
-}
-
-async function releaseUserPendingReservations(userId) {
-  while (true) {
-    const prev = await Order.findOneAndUpdate(
-      { userId, status: "pending", stockReserved: true },
-      {
-        $set: {
-          status: "expired",
-          stockReserved: false,
-          failureReason: "Superseded by a newer checkout attempt.",
-        },
-      },
-      { returnDocument: "before" },
-    );
-    if (!prev) break;
-    await releaseStockForItems(prev.items);
-  }
 }
 
 async function subtractPurchasedFromCart(userId, purchasedItems) {
@@ -178,10 +102,7 @@ async function subtractPurchasedFromCart(userId, purchasedItems) {
       { $inc: { "cart.$.quantity": -item.quantity } },
     );
   }
-  await User.updateOne(
-    { id: userId },
-    { $pull: { cart: { quantity: { $lte: 0 } } } },
-  );
+  await User.updateOne({ id: userId }, { $pull: { cart: { quantity: { $lte: 0 } } } });
 }
 
 async function createPendingOrderRecord(
@@ -224,7 +145,6 @@ async function commitPaidOrder({
 }) {
   const baseQuery = userId !== null ? { razorpayOrderId, userId } : { razorpayOrderId };
 
-  // Fast path: atomically claim a live pending order whose stock is already reserved.
   const claimQuery = { ...baseQuery, status: "pending", stockReserved: true };
   if (expectedAmountPaise !== null) claimQuery.amountPaise = expectedAmountPaise;
 
@@ -270,8 +190,6 @@ async function commitPaidOrder({
     };
   }
 
-  // Late payment after expiry/dismissal (stock was released) or legacy unreserved pending order:
-  // atomically claim by setting razorpayPaymentId only if still unset.
   const lateClaim = await Order.findOneAndUpdate(
     {
       ...baseQuery,
@@ -309,7 +227,6 @@ async function commitPaidOrder({
     return { alreadyPaid: false, order: stripMongoFields(finalized) };
   }
 
-  // Stock ran out after reservation expired — refund the captured payment automatically.
   let refundId = null;
   try {
     const refund = await refundFn(razorpayPaymentId, lateClaim.amountPaise, {

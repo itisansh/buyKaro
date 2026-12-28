@@ -1,5 +1,6 @@
 import express from "express";
 import session from "express-session";
+import cors from "cors";
 import helmet from "helmet";
 import MongoStore from "connect-mongo";
 import mongoose from "mongoose";
@@ -12,22 +13,15 @@ import orderRoutes from "./routes/orders.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import chatRoutes from "./routes/chat.routes.js";
 import { handleRazorpayWebhook } from "./controllers/orders.controller.js";
+import { getAllowedOrigins } from "./config/env.js";
 import {
   getSessionCookieOptions,
   notFoundHandler,
   errorHandler,
 } from "./middlewares/error.middleware.js";
 
-const publicDirectory = fileURLToPath(new URL("../../public/", import.meta.url));
-const pages = {
-  home: "index",
-  shop: "index",
-  cart: "cart",
-  orders: "orders",
-  login: "login",
-  signup: "signup",
-  admin: "admin",
-};
+const frontendDirectory = fileURLToPath(new URL("../../frontend/dist/", import.meta.url));
+const spaPaths = ["/home", "/shop", "/cart", "/orders", "/login", "/signup", "/admin", "/products/:id"];
 const privatePaths = ["/cart", "/orders", "/admin", "/api/auth/me", "/api/cart", "/api/orders", "/api/admin"];
 
 function setNoStore(req, res, next) {
@@ -41,17 +35,28 @@ function createApp({ sessionSecret = process.env.SESSION_SECRET } = {}) {
   }
 
   const app = express();
+  const allowedOrigins = getAllowedOrigins();
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
 
-  // 'unsafe-inline' in scriptSrc is temporary until Phase 5 moves inline theme/onerror handlers to JS.
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+        return callback(null, false);
+      },
+      credentials: true,
+    }),
+  );
+
+  // Strict scriptSrc CSP (no 'unsafe-inline') now that React + /theme-init.js handle all scripts.
   app.use(
     helmet({
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", "'unsafe-inline'", "https://checkout.razorpay.com"],
+          scriptSrc: ["'self'", "https://checkout.razorpay.com"],
           styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
           fontSrc: ["'self'", "https://fonts.gstatic.com"],
           imgSrc: ["'self'", "data:", "https:", "http:"],
@@ -75,12 +80,11 @@ function createApp({ sessionSecret = process.env.SESSION_SECRET } = {}) {
     app.use(path, setNoStore);
   }
 
-  // Clean page URLs served from /public
+  // SPA routes served from frontend/dist
   app.get("/", (req, res) => res.redirect(302, "/home"));
-  for (const [url, file] of Object.entries(pages)) {
-    app.get(`/${url}`, (req, res) => res.sendFile(`${file}.html`, { root: publicDirectory }));
+  for (const path of spaPaths) {
+    app.get(path, (req, res) => res.sendFile("index.html", { root: frontendDirectory }));
   }
-  app.get("/products/:id", (req, res) => res.sendFile("product.html", { root: publicDirectory }));
 
   // Keep legacy .html links redirecting to clean URLs
   for (const file of ["index", "cart", "orders", "login", "signup", "admin"]) {
@@ -91,7 +95,7 @@ function createApp({ sessionSecret = process.env.SESSION_SECRET } = {}) {
     res.redirect(302, Number.isSafeInteger(id) && id > 0 ? `/products/${id}` : "/shop");
   });
 
-  app.use(express.static(publicDirectory, { index: false }));
+  app.use(express.static(frontendDirectory, { index: false }));
 
   // Configure session once before all API routes; persist to MongoDB when connected.
   const sessionOptions = {

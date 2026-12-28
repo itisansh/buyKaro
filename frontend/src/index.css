@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+
+:root {
+  --bg: #ffffef;
+  --surface: #fffff7;
+  --surface-alt: #f0f0e3;
+  --surface-hover: #e8e5d8;
+  --text: #23231f;
+  --text-muted: #69695e;
+  --text-faint: #77776b;
+  --ink: #292923;
+  --lilac: #eacbf9;
+  --lilac-hover: #dfb4f3;
+  --lilac-soft: #f1e2fa;
+  --border: #dedecf;
+  --border-soft: #e8e8db;
+  --danger-bg: #fbe1e3;
+  --danger-text: #b42336;
+  --danger-border: #eabcc2;
+  --success-bg: #e4f3ea;
+  --success-text: #1c6b43;
+  --warning-bg: #fdf1d6;
+  --warning-text: #855806;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #20211d;
+  --surface: #282923;
+  --surface-alt: #32342c;
+  --surface-hover: #404237;
+  --text: #ffffef;
+  --text-muted: #c4c4b5;
+  --text-faint: #aaa999;
+  --ink: #e7c6f7;
+  --lilac: #eacbf9;
+  --lilac-hover: #dfb4f3;
+  --lilac-soft: #45344f;
+  --border: #47483d;
+  --border-soft: #393b32;
+  --danger-bg: #482c32;
+  --danger-text: #ffb4bf;
+  --danger-border: #76434c;
+  --success-bg: #243b30;
+  --success-text: #9de0bc;
+  --warning-bg: #3e3420;
+  --warning-text: #f3cd7a;
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-body);
+    background-color: var(--bg);
+    color: var(--text);
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--bg);
+    color: var(--text);
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.025em;
+  }
+
+  :focus-visible {
+    outline: 3px solid #ac6bd1;
+    outline-offset: 3px;
+  }
+
+  button:not(:disabled),
+  a {
+    cursor: pointer;
+  }
+}
+
+@keyframes chatbot-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.chatbot-panel-animate {
+  animation: chatbot-panel-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .chatbot-panel-animate {
+    animation: none;
+  }
+  body {
+    transition: none;
+  }
+}

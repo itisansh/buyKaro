@@ -3,13 +3,12 @@ services:
     name: buykaro
     runtime: node
     plan: free
-    rootDir: backend
-    buildCommand: npm install
-    startCommand: npm start
+    buildCommand: npm --prefix frontend install --include=dev && npm --prefix frontend run build && npm --prefix backend install
+    startCommand: npm --prefix backend start
     buildFilter:
       paths:
         - backend/**
-        - public/**
+        - frontend/**
     envVars:
       - key: NODE_ENV
         value: production
