@@ -36,6 +36,7 @@ import {
 import { useMagnetic } from "@/animations/useMagnetic.js";
 import { useFlyToCart } from "@/animations/FlyToCartContext.jsx";
 import { useLenis } from "@/animations/LenisProvider.jsx";
+import WeatherToggle from "./motion/WeatherToggle.jsx";
 
 function MagneticSlot({ children, maxPull = 3, strength = 0.22, enabled = true, className = "inline-flex" }) {
   const slotRef = useRef(null);
@@ -436,6 +437,22 @@ export function Navbar() {
             </div>
           )
         )}
+
+        {inMobileDrawer
+          ? wrapItem(
+              "weather",
+              <div className="mt-2 flex items-center justify-between border-t border-border pt-3">
+                <span className="text-[13px] font-medium text-muted-foreground">
+                  Weather effect
+                </span>
+                <WeatherToggle />
+              </div>
+            )
+          : wrapItem(
+              "weather",
+              <WeatherToggle compact className="md:ml-1" />,
+              { magnetic: true, maxPull: 3 }
+            )}
 
         {wrapItem(
           "theme",

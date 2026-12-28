@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { Loader2, ShoppingBag } from "lucide-react";
 import { SafeImage } from "./SafeImage.jsx";
 import { TiltCard } from "@/components/motion/TiltCard.jsx";
+import SnowCap from "@/components/motion/SnowCap.jsx";
 import { Button } from "@/components/ui/button";
 import { useCart } from "../context/CartContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
+import { useWeather } from "../context/WeatherContext.jsx";
 import { useFlyToCart } from "@/animations/FlyToCartContext.jsx";
 import { useDeviceCapabilities } from "@/animations/useDeviceCapabilities.js";
+import { gsap } from "@/animations/gsapSetup.js";
 import { buildLoginUrl, cn, formatPrice } from "../lib/utils.js";
 
 const LOW_STOCK_THRESHOLD = 5;
@@ -16,6 +19,7 @@ const LOW_STOCK_THRESHOLD = 5;
 export function ProductCard({ product, index = 0 }) {
   const { items, addItem } = useCart();
   const { showToast } = useToast();
+  const { reducedMotion } = useWeather();
   const { triggerFly } = useFlyToCart();
   const { prefersReducedMotion, isFinePointer } = useDeviceCapabilities();
   const navigate = useNavigate();
@@ -24,8 +28,13 @@ export function ProductCard({ product, index = 0 }) {
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
   const imgRef = useRef(null);
+  const recoilRef = useRef(null);
+  const recoilDirRef = useRef(1);
   const addedTimerRef = useRef(null);
   const mountedRef = useRef(true);
+
+  const isReducedMotion = prefersReducedMotion || reducedMotion;
+  const snowTargetId = String(product._id || product.id || product.slug || product.name);
 
   const stock = Number(product.stock);
   const outOfStock = !Number.isFinite(stock) || stock <= 0;
@@ -44,8 +53,45 @@ export function ProductCard({ product, index = 0 }) {
         clearTimeout(addedTimerRef.current);
         addedTimerRef.current = null;
       }
+      if (recoilRef.current) {
+        gsap.killTweensOf(recoilRef.current);
+      }
     };
   }, []);
+
+  const handleSnowballRecoil = useCallback(
+    (screenX) => {
+      const el = recoilRef.current;
+      if (!el || isReducedMotion) return;
+
+      let dir = recoilDirRef.current;
+      if (typeof screenX === "number") {
+        const rect = el.getBoundingClientRect();
+        dir = screenX >= rect.left + rect.width * 0.5 ? 1 : -1;
+      } else {
+        recoilDirRef.current = -recoilDirRef.current;
+      }
+
+      gsap.killTweensOf(el, "y,rotation");
+      gsap.to(el, {
+        y: 4,
+        rotation: dir * 0.8,
+        duration: 0.08,
+        ease: "power2.out",
+        onComplete: () => {
+          if (!recoilRef.current) return;
+          gsap.to(el, {
+            y: 0,
+            rotation: 0,
+            duration: 0.36,
+            ease: "elastic.out(1, 0.45)",
+            clearProps: "transform",
+          });
+        },
+      });
+    },
+    [isReducedMotion],
+  );
 
   const handleAdd = async () => {
     if (busy || outOfStock || maxInCart) return;
@@ -78,6 +124,7 @@ export function ProductCard({ product, index = 0 }) {
 
   return (
     <motion.article
+      data-snow-target="card"
       layout={!prefersReducedMotion}
       initial={prefersReducedMotion ? false : { opacity: 0, y: 28 }}
       whileInView={{ opacity: 1, y: 0 }}
@@ -94,7 +141,8 @@ export function ProductCard({ product, index = 0 }) {
       }
       className="h-full"
     >
-      <TiltCard
+      <div ref={recoilRef} className="relative h-full">
+        <TiltCard
         maxTilt={4.5}
         lift={-6}
         className="group/card flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card p-2 sm:p-2.5"
@@ -230,6 +278,12 @@ export function ProductCard({ product, index = 0 }) {
           </Button>
         </motion.div>
       </TiltCard>
+      <SnowCap
+        targetId={snowTargetId}
+        targetRef={recoilRef}
+        onRecoil={handleSnowballRecoil}
+      />
+      </div>
     </motion.article>
   );
 }

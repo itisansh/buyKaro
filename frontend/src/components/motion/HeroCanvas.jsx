@@ -44,12 +44,14 @@ class ErrorBoundary extends Component {
 export function HeroCanvas({
   scrollProgressRef,
   pointerRef,
+  interactionRef,
   inView: inViewProp,
   tabHidden: tabHiddenProp,
   className = "",
 }) {
   const { isDesktopWidth, prefersReducedMotion } = useDeviceCapabilities();
   const wrapperRef = useRef(null);
+  const restoreRafRef = useRef(null);
 
   const [contextLost, setContextLost] = useState(false);
   const [downgraded, setDowngraded] = useState(false);
@@ -61,16 +63,26 @@ export function HeroCanvas({
       ? document.visibilityState === "hidden"
       : false
   );
+  const [overlayBlocked, setOverlayBlocked] = useState(() => {
+    if (typeof document === "undefined") return false;
+    const root = document.documentElement;
+    return (
+      root.getAttribute("data-nav-menu-open") === "true" ||
+      root.getAttribute("data-chatbot-open") === "true" ||
+      root.getAttribute("data-sticky-buy-bar") === "true"
+    );
+  });
 
   const coresOk =
     typeof navigator !== "undefined" &&
     (navigator.hardwareConcurrency ?? 4) >= 4;
-  const canRun3D =
+  // Keep LazyHeroScene eligible to stay mounted during transient context loss so webglcontextrestored can fire
+  const canMount3D =
     isDesktopWidth &&
     !prefersReducedMotion &&
     coresOk &&
-    !contextLost &&
     !downgraded;
+  const canRun3D = canMount3D && !contextLost;
 
   // Reset readiness whenever 3D is gated off so resizing back >= 768px waits for first WebGL frame
   useEffect(() => {
@@ -78,6 +90,49 @@ export function HeroCanvas({
       setSceneReady(false);
     }
   }, [canRun3D]);
+
+  // Cancel any pending restore animation frame on unmount
+  useEffect(() => {
+    return () => {
+      if (restoreRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(restoreRafRef.current);
+        restoreRafRef.current = null;
+      }
+    };
+  }, []);
+
+  // Pause 3D frameloop while blocking root overlays are active
+  useEffect(() => {
+    if (
+      typeof document === "undefined" ||
+      typeof MutationObserver === "undefined"
+    ) {
+      return undefined;
+    }
+
+    const root = document.documentElement;
+    const syncOverlay = () => {
+      setOverlayBlocked(
+        root.getAttribute("data-nav-menu-open") === "true" ||
+          root.getAttribute("data-chatbot-open") === "true" ||
+          root.getAttribute("data-sticky-buy-bar") === "true"
+      );
+    };
+
+    syncOverlay();
+
+    const observer = new MutationObserver(syncOverlay);
+    observer.observe(root, {
+      attributes: true,
+      attributeFilter: [
+        "data-nav-menu-open",
+        "data-chatbot-open",
+        "data-sticky-buy-bar",
+      ],
+    });
+
+    return () => observer.disconnect();
+  }, []);
 
   // Defer 3D chunk hydration until browser is idle (650ms fallback) so hero LCP/entrance stays 60 FPS
   useEffect(() => {
@@ -144,8 +199,24 @@ export function HeroCanvas({
   }, [tabHiddenProp]);
 
   const handleContextLost = useCallback(() => {
+    if (restoreRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(restoreRafRef.current);
+      restoreRafRef.current = null;
+    }
     setContextLost(true);
     setSceneReady(false);
+  }, []);
+
+  const handleContextRestored = useCallback(() => {
+    setContextLost(false);
+    if (typeof requestAnimationFrame === "function") {
+      restoreRafRef.current = requestAnimationFrame(() => {
+        restoreRafRef.current = null;
+        setSceneReady(true);
+      });
+    } else {
+      setSceneReady(true);
+    }
   }, []);
 
   const handleDowngrade = useCallback(() => {
@@ -160,31 +231,35 @@ export function HeroCanvas({
   const inView = inViewProp !== undefined ? inViewProp : internalInView;
   const tabHidden =
     tabHiddenProp !== undefined ? tabHiddenProp : internalTabHidden;
-  const shouldMountScene = canRun3D && idleReady;
-  const active = inView && !tabHidden;
+  const shouldMountScene = canMount3D && idleReady;
+  const sceneVisible = shouldMountScene && sceneReady && !contextLost;
+  const active = inView && !tabHidden && !overlayBlocked;
   const frameloop = active && canRun3D ? "always" : "never";
 
   return (
     <div
       ref={wrapperRef}
       aria-hidden="true"
+      style={{ touchAction: "pan-y" }}
       className={cn(
         "pointer-events-none absolute inset-0 overflow-hidden",
         className
       )}
     >
-      {/* Keep fallback visible underneath until WebGL renders its first frame */}
+      {/* Interactive CSS/SVG ornaments on mobile (<768px) and fallback until WebGL renders or recovers */}
       <HeroCanvasFallback
+        interactive={!sceneVisible}
         className={cn(
           "transition-opacity duration-[600ms] ease-out motion-reduce:transition-none",
-          shouldMountScene && sceneReady ? "opacity-0" : "opacity-100"
+          sceneVisible ? "opacity-0" : "opacity-100"
         )}
       />
       {shouldMountScene && (
         <div
+          style={{ touchAction: "pan-y" }}
           className={cn(
-            "absolute inset-0 transition-opacity duration-[600ms] ease-out motion-reduce:transition-none",
-            sceneReady ? "opacity-100" : "opacity-0"
+            "pointer-events-none absolute inset-0 transition-opacity duration-[600ms] ease-out motion-reduce:transition-none",
+            sceneVisible ? "opacity-100" : "opacity-0"
           )}
         >
           <ErrorBoundary fallback={null} onError={handleDowngrade}>
@@ -192,8 +267,10 @@ export function HeroCanvas({
               <LazyHeroScene
                 scrollProgressRef={scrollProgressRef}
                 pointerRef={pointerRef}
+                interactionRef={interactionRef}
                 frameloop={frameloop}
                 onContextLost={handleContextLost}
+                onContextRestored={handleContextRestored}
                 onReady={handleReady}
                 onDowngrade={handleDowngrade}
               />

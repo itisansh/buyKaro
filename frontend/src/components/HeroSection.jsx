@@ -92,6 +92,8 @@ export function HeroSection({
   const ctaWrapRef = useRef(null);
   const scrollProgressRef = useRef(0);
   const pointerRef = useRef({ x: 0, y: 0 });
+  const heroCanvasInteractionRef = useRef(null);
+  const lastHeroTapRef = useRef({ time: 0, x: 0, y: 0 });
   const floatTweensRef = useRef([]);
   const inViewRef = useRef(inView);
   const tabHiddenRef = useRef(tabHidden);
@@ -484,6 +486,51 @@ export function HeroSection({
 
   const sealPlaying = !reducedMotion && inView && !tabHidden && !sealHovered;
 
+  const handleHeroPhotoPointerDown = (event) => {
+    if (
+      event.button !== undefined &&
+      event.button !== 0 &&
+      event.pointerType === "mouse"
+    ) {
+      return;
+    }
+    if (
+      event.target?.closest?.(
+        'button, a, [role="button"], input, select, textarea, [data-hero-ornament]'
+      )
+    ) {
+      return;
+    }
+    if (typeof document !== "undefined") {
+      const root = document.documentElement;
+      if (
+        root.getAttribute("data-nav-menu-open") === "true" ||
+        root.getAttribute("data-chatbot-open") === "true"
+      ) {
+        return;
+      }
+    }
+
+    const handler = heroCanvasInteractionRef.current?.handlePointerTap;
+    if (typeof handler !== "function") return;
+
+    const now =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+    const prev = lastHeroTapRef.current;
+    const dist = Math.hypot(event.clientX - prev.x, event.clientY - prev.y);
+    const isDoubleTap = prev.time > 0 && now - prev.time <= 320 && dist <= 48;
+
+    lastHeroTapRef.current = isDoubleTap
+      ? { time: 0, x: 0, y: 0 }
+      : { time: now, x: event.clientX, y: event.clientY };
+
+    handler({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      isDoubleTap,
+    });
+  };
+
   const renderChipButton = (chip, compact = false) => {
     const isActive = activeCategory === chip.category;
     return (
@@ -584,21 +631,25 @@ export function HeroSection({
         </div>
 
         <div className="relative flex flex-col">
-          <div className="relative z-10 aspect-[4/3] w-full overflow-hidden rounded-none bg-[#e7dfcd] dark:bg-[#85816f] sm:aspect-auto sm:h-72 sm:rounded-b-xl md:h-auto md:min-h-[370px] md:flex-1 md:rounded-xl md:rounded-bl-none">
+          <div
+            onPointerDown={handleHeroPhotoPointerDown}
+            className="relative z-10 aspect-[4/3] w-full select-none overflow-hidden rounded-none bg-[#e7dfcd] dark:bg-[#85816f] sm:aspect-auto sm:h-72 sm:rounded-b-xl md:h-auto md:min-h-[370px] md:flex-1 md:rounded-xl md:rounded-bl-none"
+          >
             {/* Separated transform wrappers prevent GSAP scroll/mouse/Ken Burns collisions */}
             <div
               ref={heroImgParallaxRef}
-              className="pointer-events-none absolute -inset-x-2 top-0 -bottom-[12%]"
+              className="pointer-events-none absolute -inset-x-2 top-0 -bottom-[12%] select-none"
             >
               <div ref={heroImgMouseRef} className="h-full w-full">
-                <div ref={heroImgScaleRef} className="h-full w-full">
+                <div ref={heroImgScaleRef} className="h-full w-full select-none">
                   <SafeImage
                     src={HERO_IMAGE}
                     alt="A thoughtfully designed desk lamp"
                     loading="eager"
                     fetchPriority="high"
                     decoding="async"
-                    className="h-full w-full object-cover object-top dark:opacity-90"
+                    draggable={false}
+                    className="h-full w-full select-none object-cover object-top dark:opacity-90"
                   />
                 </div>
               </div>
@@ -608,6 +659,7 @@ export function HeroSection({
             <HeroCanvas
               scrollProgressRef={scrollProgressRef}
               pointerRef={pointerRef}
+              interactionRef={heroCanvasInteractionRef}
               inView={inView}
               tabHidden={tabHidden}
               className="pointer-events-none absolute inset-0 z-[5]"
