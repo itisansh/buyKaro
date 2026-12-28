@@ -1,3 +1,10 @@
+import { clsx } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs) {
+  return twMerge(clsx(inputs));
+}
+
 export const FALLBACK_IMAGE =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 200'%3E%3Crect width='300' height='200' fill='%23f0f0e3'/%3E%3Ctext x='150' y='105' text-anchor='middle' font-family='Georgia,serif' font-size='16' fill='%2369695e'%3EbuyKaro.%3C/text%3E%3C/svg%3E";
 

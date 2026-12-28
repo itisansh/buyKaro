@@ -2,9 +2,30 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-@theme {
+@theme inline {
   --font-display: Georgia, "Times New Roman", serif;
   --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+
+  /* shadcn/ui semantic color mappings synced to buyKaro warm-paper & lilac tokens */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--lilac);
+  --color-primary-foreground: #292923;
+  --color-secondary: var(--surface-alt);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--surface-alt);
+  --color-muted-foreground: var(--text-muted);
+  --color-accent: var(--surface-hover);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--danger-text);
+  --color-destructive-foreground: var(--danger-bg);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: #ac6bd1;
 }
 
 :root {
@@ -77,9 +98,15 @@
     letter-spacing: -0.025em;
   }
 
+  /* Guarantee crisp SVG optical alignment alongside text across all components */
+  svg {
+    display: block;
+    flex-shrink: 0;
+  }
+
   :focus-visible {
     outline: 3px solid #ac6bd1;
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
 
   button:not(:disabled),
@@ -99,18 +126,84 @@
   }
 }
 
+@keyframes chatbot-ring-pulse {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.28);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.28);
+    opacity: 0;
+  }
+}
+
+@keyframes chatbot-icon-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(-6deg);
+  }
+}
+
+@keyframes chatbot-spark-twinkle {
+  0%,
+  100% {
+    transform: scale(0.75) rotate(0deg);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.15) rotate(18deg);
+    opacity: 1;
+  }
+}
+
+@keyframes chatbot-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .chatbot-panel-animate {
   animation: chatbot-panel-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.chatbot-fab-ring {
+  animation: chatbot-ring-pulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.chatbot-fab-icon {
+  animation: chatbot-icon-bob 2.8s ease-in-out infinite;
+}
+
+.chatbot-fab-spark {
+  animation: chatbot-spark-twinkle 1.9s ease-in-out infinite;
+}
+
+.chatbot-fab-orbit {
+  animation: chatbot-orbit 6s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .chatbot-panel-animate {
-    animation: none;
-  }
   body {
     transition: none;
+  }
+  .chatbot-panel-animate,
+  .chatbot-fab-ring,
+  .chatbot-fab-icon,
+  .chatbot-fab-spark,
+  .chatbot-fab-orbit {
+    animation: none;
   }
 }

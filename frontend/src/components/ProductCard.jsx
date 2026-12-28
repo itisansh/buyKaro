@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { SafeImage } from "./SafeImage.jsx";
+import { Button } from "@/components/ui/button";
 import { useCart } from "../context/CartContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { buildLoginUrl, formatPrice } from "../lib/utils.js";
@@ -31,7 +32,7 @@ export function ProductCard({ product }) {
 
   return (
     <article className="group flex flex-col transition-transform duration-200 hover:-translate-y-0.5">
-      <Link to={`/products/${product.id}`} className="mb-4 block overflow-hidden rounded-lg bg-[var(--surface-alt)]">
+      <Link to={`/products/${product.id}`} className="mb-4 block overflow-hidden rounded-lg bg-secondary">
         <SafeImage
           src={product.image}
           alt={product.name}
@@ -42,23 +43,25 @@ export function ProductCard({ product }) {
           className="h-[180px] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] sm:h-[235px]"
         />
       </Link>
-      <h3 className="text-sm font-semibold tracking-tight text-[var(--text)]">
+      <h3 className="text-sm font-semibold tracking-tight text-foreground">
         <Link to={`/products/${product.id}`} className="hover:underline">
           {product.name}
         </Link>
       </h3>
-      <p className="mt-1 text-[15px] text-[var(--text)]">₹{formatPrice(product.price)}</p>
-      <p className="mb-3.5 mt-0.5 text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+      <p className="mt-1 text-[15px] text-foreground">₹{formatPrice(product.price)}</p>
+      <p className="mb-3.5 mt-0.5 text-[11px] uppercase tracking-wider text-muted-foreground">
         {product.category}
       </p>
-      <button
+      <Button
         type="button"
+        variant="outline"
+        size="pill"
         disabled={outOfStock || busy}
         onClick={handleAdd}
-        className="mt-auto w-fit rounded-full border border-[var(--text)] bg-transparent px-4.5 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[#292923] hover:bg-[#eacbf9] hover:text-[#292923] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-[var(--text)]"
+        className="mt-auto h-9 w-fit"
       >
         {outOfStock ? "Out of stock" : busy ? "Adding..." : "Add to Cart"}
-      </button>
+      </Button>
     </article>
   );
 }

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ShieldAlert, AlertCircle } from "lucide-react";
+import { ShieldAlert, AlertCircle, ArrowUpRight } from "lucide-react";
 import { apiRequest } from "../lib/api.js";
 import { buildLoginUrl } from "../lib/utils.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { EmptyState } from "../components/EmptyState.jsx";
+import { Button } from "@/components/ui/button";
 import { ProductForm } from "../components/admin/ProductForm.jsx";
 import { ProductTable } from "../components/admin/ProductTable.jsx";
 import { ChangePasswordCard } from "../components/admin/ChangePasswordCard.jsx";
@@ -108,21 +109,21 @@ export function AdminPage() {
   return (
     <div className="space-y-6">
       <div>
-        <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
           Store management
         </span>
-        <h1 className="my-3 text-4xl text-[var(--text)] md:text-5xl">
+        <h1 className="my-3 text-4xl text-foreground md:text-5xl">
           Admin <em>panel.</em>
         </h1>
-        <p className="text-sm text-[var(--text-muted)]">
+        <p className="text-sm text-muted-foreground">
           Add, edit, or remove products in the MongoDB catalog.
         </p>
       </div>
 
       {status === "loading" && (
         <div className="space-y-4">
-          <div className="h-56 animate-pulse rounded-xl bg-[var(--surface-alt)]" />
-          <div className="h-64 animate-pulse rounded-xl bg-[var(--surface-alt)]" />
+          <div className="h-56 animate-pulse rounded-xl bg-secondary" />
+          <div className="h-64 animate-pulse rounded-xl bg-secondary" />
         </div>
       )}
 
@@ -131,12 +132,12 @@ export function AdminPage() {
           icon={ShieldAlert}
           message={message}
           action={
-            <Link
-              to="/home"
-              className="rounded-md border border-[#292923] bg-[#eacbf9] px-5 py-2.5 text-xs font-semibold text-[#292923]"
-            >
-              Back to store ↗
-            </Link>
+            <Button asChild className="[&_svg]:size-3.5">
+              <Link to="/home">
+                <span>Back to store</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </Button>
           }
         />
       )}
@@ -146,13 +147,9 @@ export function AdminPage() {
           icon={AlertCircle}
           message={message}
           action={
-            <button
-              type="button"
-              onClick={loadProducts}
-              className="rounded-full border border-[var(--border)] bg-[var(--surface-alt)] px-5 py-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]"
-            >
+            <Button type="button" variant="secondary" size="pill" onClick={loadProducts}>
               Retry
-            </button>
+            </Button>
           }
         />
       )}

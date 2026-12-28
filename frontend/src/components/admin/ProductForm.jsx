@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { safeImageUrl } from "../../lib/utils.js";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 const EMPTY_FORM = {
   name: "",
@@ -83,55 +87,49 @@ export function ProductForm({ editingProduct, busy, onSave, onCancel }) {
     }
   };
 
-  const inputClass =
-    "h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm text-[var(--text)]";
-
   return (
-    <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
+    <Card className="p-6">
       <div className="mb-5 flex items-center justify-between gap-3">
-        <h2 className="text-2xl text-[var(--text)]">
+        <h2 className="text-2xl text-foreground">
           {editingProduct ? `Edit product #${editingProduct.id}` : "Add a product"}
         </h2>
         {editingProduct && (
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="pill"
             disabled={busy}
             onClick={onCancel}
-            className="rounded-full border border-[var(--border)] bg-[var(--surface-alt)] px-4 py-1.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]"
+            className="h-8 px-4"
           >
             Cancel edit
-          </button>
+          </Button>
         )}
       </div>
 
       {error && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs text-[var(--danger-text)]">
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs leading-snug text-[var(--danger-text)]">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
 
       <form onSubmit={handleSubmit} noValidate className="grid gap-4 md:grid-cols-2">
-        <div>
-          <label htmlFor="product-name" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-            Product name
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="product-name">Product name</Label>
+          <Input
             id="product-name"
             type="text"
             maxLength={120}
             value={form.name}
             onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
             placeholder="e.g. Ceramic Desk Planter"
-            className={inputClass}
           />
         </div>
 
-        <div>
-          <label htmlFor="product-category" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-            Category
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="product-category">Category</Label>
+          <Input
             id="product-category"
             type="text"
             maxLength={60}
@@ -139,7 +137,6 @@ export function ProductForm({ editingProduct, busy, onSave, onCancel }) {
             value={form.category}
             onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
             placeholder="e.g. Home"
-            className={inputClass}
           />
           <datalist id="category-suggestions">
             {CATEGORY_SUGGESTIONS.map((cat) => (
@@ -148,11 +145,9 @@ export function ProductForm({ editingProduct, busy, onSave, onCancel }) {
           </datalist>
         </div>
 
-        <div>
-          <label htmlFor="product-price" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-            Price (₹)
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="product-price">Price (₹)</Label>
+          <Input
             id="product-price"
             type="number"
             min="1"
@@ -160,15 +155,12 @@ export function ProductForm({ editingProduct, busy, onSave, onCancel }) {
             value={form.price}
             onChange={(e) => setForm((prev) => ({ ...prev, price: e.target.value }))}
             placeholder="e.g. 699"
-            className={inputClass}
           />
         </div>
 
-        <div>
-          <label htmlFor="product-stock" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-            Stock
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="product-stock">Stock</Label>
+          <Input
             id="product-stock"
             type="number"
             min="0"
@@ -176,15 +168,12 @@ export function ProductForm({ editingProduct, busy, onSave, onCancel }) {
             value={form.stock}
             onChange={(e) => setForm((prev) => ({ ...prev, stock: e.target.value }))}
             placeholder="e.g. 25"
-            className={inputClass}
           />
         </div>
 
-        <div className="md:col-span-2">
-          <label htmlFor="product-image" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-            Image URL (http:// or https://)
-          </label>
-          <input
+        <div className="space-y-1.5 md:col-span-2">
+          <Label htmlFor="product-image">Image URL (http:// or https://)</Label>
+          <Input
             id="product-image"
             type="url"
             value={form.image}
@@ -193,18 +182,13 @@ export function ProductForm({ editingProduct, busy, onSave, onCancel }) {
               setForm((prev) => ({ ...prev, image: e.target.value }));
             }}
             placeholder="https://images.pexels.com/..."
-            className={inputClass}
           />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-4 md:col-span-2">
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-md border border-[#292923] bg-[#eacbf9] px-6 py-2.5 text-sm font-semibold text-[#292923] hover:bg-[#dfb4f3] disabled:opacity-50"
-          >
+          <Button type="submit" disabled={busy} className="px-6">
             {busy ? "Saving..." : editingProduct ? "Save Changes" : "Add Product"}
-          </button>
+          </Button>
 
           <div className="flex items-center gap-3">
             {previewUrl && !previewFailed && (
@@ -212,10 +196,10 @@ export function ProductForm({ editingProduct, busy, onSave, onCancel }) {
                 src={previewUrl}
                 alt="Image preview"
                 onError={() => setPreviewFailed(true)}
-                className="h-12 w-12 rounded-lg border border-[var(--border)] object-cover"
+                className="h-12 w-12 rounded-lg border border-border object-cover"
               />
             )}
-            <span className="text-xs text-[var(--text-muted)]">
+            <span className="text-xs text-muted-foreground">
               {previewFailed
                 ? "Could not load image preview from that URL."
                 : previewUrl
@@ -225,6 +209,6 @@ export function ProductForm({ editingProduct, busy, onSave, onCancel }) {
           </div>
         </div>
       </form>
-    </section>
+    </Card>
   );
 }

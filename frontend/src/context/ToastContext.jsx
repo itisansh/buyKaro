@@ -52,15 +52,15 @@ export function ToastProvider({ children }) {
             <div
               key={t.id}
               role="status"
-              className={`pointer-events-auto flex w-full items-center gap-2.5 rounded-lg border px-4 py-3 text-sm shadow-md ${STYLES[t.type]}`}
+              className={`pointer-events-auto flex w-full items-center gap-2.5 rounded-lg border px-4 py-3 text-sm leading-tight shadow-md ${STYLES[t.type]}`}
             >
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="flex-1">{t.message}</span>
+              <span className="flex-1 leading-snug">{t.message}</span>
               <button
                 type="button"
                 aria-label="Dismiss notification"
                 onClick={() => dismiss(t.id)}
-                className="rounded p-0.5 opacity-70 hover:opacity-100"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded opacity-70 hover:opacity-100"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>

@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Check } from "lucide-react";
 import { SafeImage } from "../SafeImage.jsx";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { useCart } from "../../context/CartContext.jsx";
 import { buildLoginUrl, formatPrice } from "../../lib/utils.js";
 
@@ -10,6 +13,7 @@ export function ChatbotProductCard({ product, onCloseMobile }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [statusLabel, setStatusLabel] = useState(null);
+  const [added, setAdded] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const inStock = Number(product.stock) > 0;
@@ -17,6 +21,7 @@ export function ChatbotProductCard({ product, onCloseMobile }) {
   const handleAction = async (buyNow) => {
     if (busy || !inStock) return;
     setBusy(true);
+    setAdded(false);
     setStatusLabel(buyNow ? "Opening..." : "Adding...");
 
     const res = await addItem(product.id);
@@ -41,15 +46,17 @@ export function ChatbotProductCard({ product, onCloseMobile }) {
       navigate("/cart");
       return;
     }
-    setStatusLabel("Added ✓");
+    setAdded(true);
+    setStatusLabel("Added");
     setTimeout(() => {
+      setAdded(false);
       setStatusLabel(null);
       setBusy(false);
     }, 1500);
   };
 
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5">
+    <Card className="rounded-lg p-2.5">
       <Link
         to={`/products/${product.id}`}
         onClick={onCloseMobile}
@@ -62,40 +69,42 @@ export function ChatbotProductCard({ product, onCloseMobile }) {
           height="44"
           loading="lazy"
           decoding="async"
-          className="h-11 w-11 shrink-0 rounded-md bg-[var(--surface-alt)] object-cover"
+          className="h-11 w-11 shrink-0 rounded-md bg-secondary object-cover"
         />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-semibold text-[var(--text)]">{product.name}</p>
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="truncate text-xs font-semibold text-foreground">{product.name}</p>
+          <p className="text-[11px] text-muted-foreground">
             ₹{formatPrice(product.price)} · {inStock ? `${Number(product.stock)} in stock` : "Out of stock"}
           </p>
         </div>
       </Link>
       <div className="mt-2 grid grid-cols-3 gap-1.5">
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           disabled={!inStock || busy}
           onClick={() => handleAction(false)}
-          className="rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-2 py-1.5 text-[11px] font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+          className="h-7 gap-1 px-2 text-[11px] [&_svg]:size-3"
         >
-          {statusLabel || (inStock ? "Add to Cart" : "Out of Stock")}
-        </button>
-        <button
+          {added && <Check className="h-3 w-3" aria-hidden="true" />}
+          <span>{statusLabel || (inStock ? "Add to Cart" : "Out of Stock")}</span>
+        </Button>
+        <Button
           type="button"
+          size="sm"
           disabled={!inStock || busy}
           onClick={() => handleAction(true)}
-          className="rounded-md border border-[#292923] bg-[#eacbf9] px-2 py-1.5 text-[11px] font-semibold text-[#292923] hover:bg-[#dfb4f3] disabled:opacity-50"
+          className="h-7 px-2 text-[11px]"
         >
           Buy Now
-        </button>
-        <Link
-          to={`/products/${product.id}`}
-          onClick={onCloseMobile}
-          className="inline-flex items-center justify-center rounded-md border border-[var(--border)] px-2 py-1.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
-        >
-          View
-        </Link>
+        </Button>
+        <Button asChild variant="secondary" size="sm" className="h-7 bg-card px-2 text-[11px] text-muted-foreground hover:text-foreground">
+          <Link to={`/products/${product.id}`} onClick={onCloseMobile}>
+            View
+          </Link>
+        </Button>
       </div>
-    </div>
+    </Card>
   );
 }

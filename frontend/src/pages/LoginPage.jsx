@@ -3,6 +3,10 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LogIn, AlertTriangle } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { getSafeNextPath } from "../lib/utils.js";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -37,71 +41,62 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto max-w-[460px] py-6">
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 md:p-10"
-      >
-        <div className="mb-5 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[#eacbf9] text-[#292923]">
-          <LogIn className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <h1 className="text-4xl text-[var(--text)]">Welcome back</h1>
-        <p className="mt-2 text-sm text-[var(--text-muted)]">
-          Log in to continue shopping on buyKaro.
-        </p>
-
-        {error && (
-          <div className="mt-5 flex items-center gap-2 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs text-[var(--danger-text)]">
-            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{error}</span>
+      <Card className="p-8 md:p-10">
+        <form onSubmit={handleSubmit}>
+          <div className="mb-5 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-[#292923]">
+            <LogIn className="h-5 w-5" aria-hidden="true" />
           </div>
-        )}
+          <h1 className="text-4xl text-foreground">Welcome back</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Log in to continue shopping on buyKaro.
+          </p>
 
-        <div className="mt-6 space-y-4">
-          <div>
-            <label htmlFor="login-email" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-              Username or Email
-            </label>
-            <input
-              id="login-email"
-              type="text"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="username"
-              required
-              className="h-12 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm text-[var(--text)]"
-            />
+          {error && (
+            <div className="mt-5 flex items-center gap-2 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs leading-snug text-[var(--danger-text)]">
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="mt-6 space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="login-email">Username or Email</Label>
+              <Input
+                id="login-email"
+                type="text"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="username"
+                required
+                className="h-12"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="login-password">Password</Label>
+              <Input
+                id="login-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+                className="h-12"
+              />
+            </div>
           </div>
-          <div>
-            <label htmlFor="login-password" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-              Password
-            </label>
-            <input
-              id="login-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-              className="h-12 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm text-[var(--text)]"
-            />
-          </div>
-        </div>
 
-        <button
-          type="submit"
-          disabled={busy}
-          className="mt-6 h-12 w-full rounded-md border border-[#292923] bg-[#eacbf9] text-sm font-semibold text-[#292923] transition-colors hover:bg-[#dfb4f3] disabled:opacity-55"
-        >
-          {busy ? "Logging in..." : "Login"}
-        </button>
+          <Button type="submit" size="lg" disabled={busy} className="mt-6 w-full">
+            {busy ? "Logging in..." : "Login"}
+          </Button>
 
-        <p className="mt-5 text-center text-xs text-[var(--text-muted)]">
-          New to buyKaro?{" "}
-          <Link to={signupHref} className="font-medium text-[var(--text)] underline underline-offset-4">
-            Create an account
-          </Link>
-        </p>
-      </form>
+          <p className="mt-5 text-center text-xs text-muted-foreground">
+            New to buyKaro?{" "}
+            <Link to={signupHref} className="font-medium text-foreground underline underline-offset-4">
+              Create an account
+            </Link>
+          </p>
+        </form>
+      </Card>
     </div>
   );
 }

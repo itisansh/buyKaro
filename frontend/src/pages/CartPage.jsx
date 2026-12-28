@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { PackageOpen, Trash2 } from "lucide-react";
+import { PackageOpen, Trash2, Minus, Plus, ArrowUpRight } from "lucide-react";
 import { apiRequest } from "../lib/api.js";
 import { loadRazorpayScript } from "../lib/razorpay.js";
 import { buildLoginUrl, createIdempotencyKey, formatPrice } from "../lib/utils.js";
 import { EmptyState } from "../components/EmptyState.jsx";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useCart } from "../context/CartContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -225,25 +227,25 @@ export function CartPage() {
       <p className="mb-8 text-sm text-[var(--text-muted)]">A few good things, all in one place.</p>
 
       {!cartReady && (authLoading || cartLoading) ? (
-        <div className="h-44 animate-pulse rounded-xl bg-[var(--surface-alt)]" />
+        <div className="h-44 animate-pulse rounded-xl bg-secondary" />
       ) : items.length === 0 ? (
         <EmptyState
           icon={PackageOpen}
           message="Your cart is empty."
           action={
-            <Link
-              to="/shop"
-              className="rounded-md border border-[#292923] bg-[#eacbf9] px-5 py-2.5 text-xs font-semibold text-[#292923] hover:bg-[#dfb4f3]"
-            >
-              Browse collection ↗
-            </Link>
+            <Button asChild className="[&_svg]:size-3.5">
+              <Link to="/shop">
+                <span>Browse collection</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </Button>
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+        <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-[var(--border)] bg-[var(--surface-alt)] text-[10px] uppercase tracking-widest text-[var(--text-muted)]">
+              <thead className="border-b border-border bg-secondary text-[10px] uppercase tracking-widest text-muted-foreground">
                 <tr>
                   <th className="px-5 py-4">Product</th>
                   <th className="px-5 py-4">Price</th>
@@ -262,7 +264,7 @@ export function CartPage() {
 
                   return (
                     <tr key={item.id} className={isUnavailable ? "opacity-70" : ""}>
-                      <td className="px-5 py-4 font-medium text-[var(--text)]">
+                      <td className="px-5 py-4 font-medium text-foreground">
                         <div>{item.name}</div>
                         {isUnavailable && (
                           <span className="text-xs text-[var(--danger-text)]">
@@ -278,28 +280,32 @@ export function CartPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-5 py-4 text-[var(--text-muted)]">
+                      <td className="px-5 py-4 text-muted-foreground">
                         {isUnavailable ? "—" : `₹${formatPrice(item.price)}`}
                       </td>
                       <td className="px-5 py-4">
-                        <div className="inline-flex items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg)]">
-                          <button
+                        <div className="inline-flex items-center overflow-hidden rounded-lg border border-border bg-background">
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon"
                             disabled={isUnavailable || isOutOfStock || rowBusy || checkingOut || item.quantity <= 1}
                             aria-label={`Decrease quantity for ${item.name}`}
                             onClick={() => handleQuantityChange(item.id, item.quantity - 1)}
-                            className="flex h-9 w-9 items-center justify-center text-base font-medium text-[var(--text)] hover:bg-[var(--surface-alt)] disabled:opacity-40"
+                            className="h-9 w-9 rounded-none [&_svg]:size-3.5"
                           >
-                            −
-                          </button>
+                            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
                           <span
                             aria-label={`Quantity for ${item.name}`}
-                            className="min-w-[2.25rem] px-2 text-center text-sm font-medium text-[var(--text)]"
+                            className="min-w-[2.25rem] px-2 text-center text-sm font-medium leading-none text-foreground"
                           >
                             {Number(item.quantity)}
                           </span>
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon"
                             disabled={
                               isUnavailable ||
                               isOutOfStock ||
@@ -309,25 +315,27 @@ export function CartPage() {
                             }
                             aria-label={`Increase quantity for ${item.name}`}
                             onClick={() => handleQuantityChange(item.id, item.quantity + 1)}
-                            className="flex h-9 w-9 items-center justify-center text-base font-medium text-[var(--text)] hover:bg-[var(--surface-alt)] disabled:opacity-40"
+                            className="h-9 w-9 rounded-none [&_svg]:size-3.5"
                           >
-                            +
-                          </button>
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
                         </div>
                       </td>
-                      <td className="px-5 py-4 font-medium text-[var(--text)]">
+                      <td className="px-5 py-4 font-medium text-foreground">
                         {isUnavailable ? "Unavailable" : `₹${formatPrice(subtotal)}`}
                       </td>
                       <td className="px-5 py-4 text-right">
-                        <button
+                        <Button
                           type="button"
+                          variant="destructive"
+                          size="sm"
                           disabled={rowBusy || checkingOut}
                           onClick={() => handleRemove(item.id)}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-1.5 text-xs font-medium text-[var(--danger-text)] disabled:opacity-50"
+                          className="gap-1.5 [&_svg]:size-3.5"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          {rowBusy ? "Removing..." : "Remove"}
-                        </button>
+                          <span>{rowBusy ? "Removing..." : "Remove"}</span>
+                        </Button>
                       </td>
                     </tr>
                   );
@@ -335,23 +343,23 @@ export function CartPage() {
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
       )}
 
-      <div className="mt-6 flex flex-col items-end justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-alt)] p-6 sm:flex-row sm:items-center">
-        <p className="text-lg font-medium text-[var(--text)]">
+      <Card className="mt-6 flex flex-col items-end justify-between gap-4 bg-secondary p-6 sm:flex-row sm:items-center">
+        <p className="text-lg font-medium text-foreground">
           Total: <span className="font-semibold">₹{formatPrice(total)}</span>
         </p>
-        <button
+        <Button
           type="button"
           id="checkout-btn"
+          size="lg"
           disabled={!cartReady || items.length === 0 || hasIssues || checkingOut}
           onClick={handleCheckout}
-          className="rounded-md border border-[#292923] bg-[#eacbf9] px-7 py-3 text-sm font-semibold text-[#292923] transition-colors hover:bg-[#dfb4f3] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {checkingOut ? "Processing..." : "Pay with Razorpay"}
-        </button>
-      </div>
+        </Button>
+      </Card>
     </div>
   );
 }

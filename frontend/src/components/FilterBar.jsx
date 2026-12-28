@@ -1,9 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Search, SlidersHorizontal } from "lucide-react";
-import { CustomSelect } from "./Select.jsx";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+
+const ALL_VALUE = "__all__";
 
 const SORT_OPTIONS = [
-  { value: "", label: "Sort by" },
+  { value: ALL_VALUE, label: "Sort by" },
   { value: "low", label: "Price: Low to High" },
   { value: "high", label: "Price: High to Low" },
 ];
@@ -25,32 +38,11 @@ export function FilterBar({
   const [panelOpen, setPanelOpen] = useState(false);
   const [draftMin, setDraftMin] = useState(minPrice);
   const [draftMax, setDraftMax] = useState(maxPrice);
-  const wrapRef = useRef(null);
 
   useEffect(() => {
     setDraftMin(minPrice);
     setDraftMax(maxPrice);
   }, [minPrice, maxPrice]);
-
-  useEffect(() => {
-    const onDocClick = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) setPanelOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === "Escape") setPanelOpen(false);
-    };
-    document.addEventListener("click", onDocClick);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("click", onDocClick);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, []);
-
-  const categoryOptions = [
-    { value: "", label: "All Categories" },
-    ...categories.map((cat) => ({ value: cat, label: cat })),
-  ];
 
   const activeCount = (minPrice ? 1 : 0) + (maxPrice ? 1 : 0);
 
@@ -64,11 +56,11 @@ export function FilterBar({
           type="button"
           onClick={onSearchSubmit}
           aria-label="Search products"
-          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text)]"
+          className="absolute left-3.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
         >
           <Search className="h-4 w-4" aria-hidden="true" />
         </button>
-        <input
+        <Input
           type="search"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
@@ -77,103 +69,114 @@ export function FilterBar({
           }}
           placeholder="Search products..."
           aria-label="Search products"
-          className="h-11 w-full rounded-full border border-[var(--border)] bg-[var(--surface-alt)] pl-10 pr-4 text-sm text-[var(--text)] placeholder:text-[var(--text-faint)]"
+          className="rounded-full bg-secondary pl-10 pr-4"
         />
       </div>
 
-      <CustomSelect
-        value={sort}
-        options={SORT_OPTIONS}
-        placeholder="Sort by"
-        ariaLabel="Sort products"
-        onChange={onSortChange}
-        className="col-span-1 sm:w-[185px]"
-      />
+      <Select
+        value={sort || ALL_VALUE}
+        onValueChange={(val) => onSortChange(val === ALL_VALUE ? "" : val)}
+      >
+        <SelectTrigger aria-label="Sort products" className="col-span-1 sm:w-[185px]">
+          <SelectValue placeholder="Sort by" />
+        </SelectTrigger>
+        <SelectContent>
+          {SORT_OPTIONS.map((opt) => (
+            <SelectItem key={opt.value} value={opt.value}>
+              {opt.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
-      <CustomSelect
-        value={category}
-        options={categoryOptions}
-        placeholder="All Categories"
-        ariaLabel="Filter by category"
-        onChange={onCategoryChange}
-        className="col-span-1 sm:w-[185px]"
-      />
+      <Select
+        value={category || ALL_VALUE}
+        onValueChange={(val) => onCategoryChange(val === ALL_VALUE ? "" : val)}
+      >
+        <SelectTrigger aria-label="Filter by category" className="col-span-1 sm:w-[185px]">
+          <SelectValue placeholder="All Categories" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL_VALUE}>All Categories</SelectItem>
+          {categories.map((cat) => (
+            <SelectItem key={cat} value={cat}>
+              {cat}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
-      <div ref={wrapRef} className="relative col-span-2 sm:col-span-1">
-        <button
-          type="button"
-          onClick={() => setPanelOpen((prev) => !prev)}
-          aria-expanded={panelOpen}
-          aria-controls="price-filter-panel"
-          className={`inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors sm:w-auto ${
-            activeCount > 0
-              ? "border-[#292923] bg-[#eacbf9] text-[#292923]"
-              : "border-[var(--border)] bg-[var(--surface-alt)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
-          }`}
-        >
-          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-          Price Filters
-          {activeCount > 0 && (
-            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#292923] px-1 text-[11px] text-[#ffffef]">
-              {activeCount}
-            </span>
-          )}
-        </button>
-
-        {panelOpen && (
-          <div
-            id="price-filter-panel"
-            className="absolute left-0 top-full z-40 mt-2 w-full max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-lg sm:left-auto sm:right-0 sm:w-64"
-          >
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <div className="col-span-2 sm:col-span-1">
+        <Popover open={panelOpen} onOpenChange={setPanelOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant={activeCount > 0 ? "default" : "secondary"}
+              size="pill"
+              className={cn("h-11 w-full px-4 text-sm sm:w-auto", activeCount === 0 && "font-medium")}
+            >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              <span>Price Filters</span>
+              {activeCount > 0 && (
+                <Badge className="ml-0.5 h-5 min-w-[20px] bg-[#292923] px-1.5 text-[11px] text-[#ffffef]">
+                  {activeCount}
+                </Badge>
+              )}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-[calc(100vw-2rem)] sm:w-64">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Price Range (₹)
             </p>
             <div className="grid grid-cols-2 gap-2.5">
-              <input
+              <Input
                 type="number"
                 min="0"
                 value={draftMin}
                 onChange={(e) => setDraftMin(e.target.value)}
                 placeholder="Min"
                 aria-label="Minimum price"
-                className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)]"
+                className="h-10"
               />
-              <input
+              <Input
                 type="number"
                 min="0"
                 value={draftMax}
                 onChange={(e) => setDraftMax(e.target.value)}
                 placeholder="Max"
                 aria-label="Maximum price"
-                className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)]"
+                className="h-10"
               />
             </div>
             <div className="mt-3.5 flex gap-2">
-              <button
+              <Button
                 type="button"
+                size="sm"
+                className="h-9 flex-1"
                 onClick={() => {
                   onPriceApply(draftMin, draftMax);
                   setPanelOpen(false);
                 }}
-                className="flex-1 rounded-lg border border-[#292923] bg-[#eacbf9] px-3 py-2 text-xs font-semibold text-[#292923] hover:bg-[#dfb4f3]"
               >
                 Apply
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
+                className="h-9"
                 onClick={() => {
                   setDraftMin("");
                   setDraftMax("");
                   onPriceClear();
                   setPanelOpen(false);
                 }}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]"
               >
                 Clear
-              </button>
+              </Button>
             </div>
-          </div>
-        )}
+          </PopoverContent>
+        </Popover>
       </div>
     </section>
   );

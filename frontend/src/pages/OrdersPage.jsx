@@ -1,18 +1,21 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ReceiptText } from "lucide-react";
+import { ReceiptText, ArrowUpRight } from "lucide-react";
 import { apiRequest } from "../lib/api.js";
 import { buildLoginUrl, formatPrice } from "../lib/utils.js";
 import { EmptyState } from "../components/EmptyState.jsx";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 
 const STATUS_META = {
-  paid: { label: "Paid", className: "bg-[var(--success-bg)] text-[var(--success-text)]" },
-  pending: { label: "Pending payment", className: "bg-[var(--warning-bg)] text-[var(--warning-text)]" },
-  failed: { label: "Payment failed", className: "bg-[var(--danger-bg)] text-[var(--danger-text)]" },
-  expired: { label: "Expired", className: "bg-[var(--surface-alt)] text-[var(--text-muted)]" },
-  refunded: { label: "Refunded", className: "bg-[var(--lilac-soft)] text-[var(--ink)]" },
+  paid: { label: "Paid", variant: "success" },
+  pending: { label: "Pending payment", variant: "warning" },
+  failed: { label: "Payment failed", variant: "destructive" },
+  expired: { label: "Expired", variant: "secondary" },
+  refunded: { label: "Refunded", variant: "lilac" },
 };
 
 export function OrdersPage() {
@@ -80,32 +83,32 @@ export function OrdersPage() {
 
   return (
     <div>
-      <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">
+      <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
         The good things you picked
       </span>
-      <h1 className="my-3 text-4xl text-[var(--text)] md:text-5xl">
+      <h1 className="my-3 text-4xl text-foreground md:text-5xl">
         Your <em>orders.</em>
       </h1>
-      <p className="mb-8 text-sm text-[var(--text-muted)]">
+      <p className="mb-8 text-sm text-muted-foreground">
         Revisit your favourites and track every order.
       </p>
 
       {loading ? (
         <div className="space-y-4">
-          <div className="h-36 animate-pulse rounded-xl bg-[var(--surface-alt)]" />
-          <div className="h-36 animate-pulse rounded-xl bg-[var(--surface-alt)]" />
+          <div className="h-36 animate-pulse rounded-xl bg-secondary" />
+          <div className="h-36 animate-pulse rounded-xl bg-secondary" />
         </div>
       ) : orders.length === 0 ? (
         <EmptyState
           icon={ReceiptText}
           message="You haven't placed any orders yet."
           action={
-            <Link
-              to="/shop"
-              className="rounded-md border border-[#292923] bg-[#eacbf9] px-5 py-2.5 text-xs font-semibold text-[#292923]"
-            >
-              Start shopping ↗
-            </Link>
+            <Button asChild className="[&_svg]:size-3.5">
+              <Link to="/shop">
+                <span>Start shopping</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </Button>
           }
         />
       ) : (
@@ -115,31 +118,29 @@ export function OrdersPage() {
             const detail = details[order.id];
 
             return (
-              <article
-                key={order.id}
-                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6"
-              >
+              <Card key={order.id} className="p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-3">
-                    <h3 className="text-base font-semibold text-[var(--text)]">
+                    <h3 className="text-base font-semibold leading-none text-foreground">
                       Order #{Number(order.id)}
                     </h3>
-                    <span className={`rounded-full px-3 py-1 text-xs font-medium ${meta.className}`}>
-                      {meta.label}
-                    </span>
+                    <Badge variant={meta.variant}>{meta.label}</Badge>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="pill"
                     disabled={detail?.loading}
                     onClick={() => loadOrderDetail(order.id)}
-                    className="rounded-full border border-[var(--border)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                    className="h-8 px-3.5 [&_svg]:size-3.5"
                   >
-                    {detail?.loading ? "Loading..." : "View order details ↗"}
-                  </button>
+                    <span>{detail?.loading ? "Loading..." : "View order details"}</span>
+                    {!detail?.loading && <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                  </Button>
                 </div>
 
                 {detail?.text && (
-                  <p aria-live="polite" className="mt-2.5 text-xs text-[var(--text-muted)]">
+                  <p aria-live="polite" className="mt-2.5 text-xs text-muted-foreground">
                     {detail.text}
                   </p>
                 )}
@@ -149,18 +150,18 @@ export function OrdersPage() {
                   </p>
                 )}
 
-                <p className="mt-3 text-sm font-medium text-[var(--text)]">
+                <p className="mt-3 text-sm font-medium text-foreground">
                   Total: ₹{formatPrice(order.total)}
                 </p>
 
                 {order.razorpayPaymentId && (
-                  <p className="mt-1 text-xs text-[var(--text-muted)]">
-                    Payment ID: <code className="rounded bg-[var(--surface-alt)] px-1.5 py-0.5">{order.razorpayPaymentId}</code>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Payment ID: <code className="rounded bg-secondary px-1.5 py-0.5">{order.razorpayPaymentId}</code>
                   </p>
                 )}
                 {order.refundId && (
-                  <p className="mt-1 text-xs text-[var(--text-muted)]">
-                    Refund ID: <code className="rounded bg-[var(--surface-alt)] px-1.5 py-0.5">{order.refundId}</code>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Refund ID: <code className="rounded bg-secondary px-1.5 py-0.5">{order.refundId}</code>
                   </p>
                 )}
                 {(order.status === "failed" || order.status === "expired" || order.status === "refunded") &&
@@ -168,19 +169,19 @@ export function OrdersPage() {
                     <p className="mt-1 text-xs text-[var(--danger-text)]">{order.failureReason}</p>
                   )}
 
-                <ul className="mt-4 divide-y divide-[var(--border-soft)] border-t border-[var(--border-soft)] pt-2 text-sm text-[var(--text-muted)]">
+                <ul className="mt-4 divide-y divide-[var(--border-soft)] border-t border-[var(--border-soft)] pt-2 text-sm text-muted-foreground">
                   {order.items.map((item, idx) => (
                     <li key={`${item.id}-${idx}`} className="flex justify-between py-2">
                       <span>
                         {item.name} × {Number(item.quantity)}
                       </span>
-                      <span className="text-[var(--text)]">
+                      <span className="text-foreground">
                         ₹{formatPrice(item.price * item.quantity)}
                       </span>
                     </li>
                   ))}
                 </ul>
-              </article>
+              </Card>
             );
           })}
         </div>

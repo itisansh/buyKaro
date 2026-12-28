@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { SearchX, AlertCircle } from "lucide-react";
+import { SearchX, AlertCircle, ArrowUpRight } from "lucide-react";
 import { apiRequest } from "../lib/api.js";
 import { FilterBar } from "../components/FilterBar.jsx";
 import { ProductCard } from "../components/ProductCard.jsx";
 import { Pagination } from "../components/Pagination.jsx";
 import { EmptyState } from "../components/EmptyState.jsx";
 import { SafeImage } from "../components/SafeImage.jsx";
+import { Button } from "@/components/ui/button";
 import { useToast } from "../context/ToastContext.jsx";
 
 const PAGE_LIMIT = 8;
@@ -115,12 +116,12 @@ export function HomePage({ isShop = false }) {
               <br />
               Find your next everyday favourite.
             </p>
-            <Link
-              to="/shop"
-              className="mt-6 inline-flex items-center gap-8 rounded-md border border-[#292923] bg-[#eacbf9] px-5 py-3 text-[13px] font-semibold text-[#292923] transition-colors hover:bg-[#dfb4f3]"
-            >
-              Explore the collection <span>↗</span>
-            </Link>
+            <Button asChild size="lg" className="mt-6 gap-6 px-5">
+              <Link to="/shop">
+                <span>Explore the collection</span>
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </Button>
           </div>
           <div className="relative min-h-[240px] overflow-hidden bg-[#e7dfcd] dark:bg-[#85816f] md:min-h-[370px]">
             <span
@@ -204,13 +205,9 @@ export function HomePage({ isShop = false }) {
           icon={AlertCircle}
           message={error}
           action={
-            <button
-              type="button"
-              onClick={fetchProducts}
-              className="rounded-full border border-[var(--border)] bg-[var(--surface-alt)] px-4 py-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]"
-            >
+            <Button type="button" variant="secondary" size="pill" onClick={fetchProducts}>
               Retry
-            </button>
+            </Button>
           }
         />
       ) : products.length === 0 ? (

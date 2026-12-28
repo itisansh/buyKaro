@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MessageCircle, X, Send } from "lucide-react";
-import { apiRequest } from "../../lib/api.js";
+import { MessageCircle, X, Send, Sparkles } from "lucide-react";
+import { apiRequest } from "@/lib/api.js";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ChatbotMessage } from "./ChatbotMessage.jsx";
 import { ChatbotProductCard } from "./ChatbotProductCard.jsx";
 import { useVisualViewport } from "./useVisualViewport.js";
@@ -197,19 +199,26 @@ export function ChatbotWidget() {
           style={mobilePanelStyle}
           className="chatbot-panel-animate fixed inset-x-0 z-50 flex w-full flex-col overflow-hidden bg-[var(--bg)] sm:inset-x-auto sm:bottom-20 sm:right-5 sm:h-[520px] sm:max-h-[calc(100dvh-7rem)] sm:w-[376px] sm:rounded-2xl sm:border sm:border-[var(--border)] sm:shadow-xl"
         >
-          <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-            <div>
-              <h2 className="text-base font-medium text-[var(--text)]">buyKaro Assistant</h2>
-              <p className="text-[11px] text-[var(--text-muted)]">Find items, prices, and stock</p>
+          <div className="flex shrink-0 items-center justify-between border-b border-border bg-card px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#292923] bg-primary text-[#292923]">
+                <Sparkles className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="text-base font-medium leading-tight text-foreground">buyKaro Assistant</h2>
+                <p className="text-[11px] leading-tight text-muted-foreground">Find items, prices, and stock</p>
+              </div>
             </div>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="icon"
               onClick={() => closePanel()}
               aria-label="Close shopping assistant"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
+              className="rounded-lg"
             >
               <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+            </Button>
           </div>
 
           <div
@@ -221,7 +230,7 @@ export function ChatbotWidget() {
               if (msg.role === "user") {
                 return (
                   <div key={msg.id} className="flex justify-end">
-                    <div className="max-w-[82%] rounded-2xl rounded-br-sm border border-[#292923] bg-[#eacbf9] px-3.5 py-2 text-[#292923]">
+                    <div className="max-w-[82%] rounded-2xl rounded-br-sm border border-[#292923] bg-primary px-3.5 py-2 text-primary-foreground">
                       <ChatbotMessage role="user" text={msg.text} />
                     </div>
                   </div>
@@ -235,23 +244,25 @@ export function ChatbotWidget() {
                     className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs text-[var(--danger-text)]"
                   >
                     <p>{msg.text}</p>
-                    <button
+                    <Button
                       type="button"
+                      variant="secondary"
+                      size="sm"
                       onClick={() => {
                         setMessages((prev) => prev.filter((m) => m.id !== msg.id));
                         sendMessage(msg.retryText, { isRetry: true, retryHistory: msg.retryHistory });
                       }}
-                      className="mt-2 rounded-md border border-[var(--danger-border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text)]"
+                      className="mt-2 h-7 border-[var(--danger-border)] bg-card px-2.5 text-[11px]"
                     >
                       Retry
-                    </button>
+                    </Button>
                   </div>
                 );
               }
 
               return (
                 <div key={msg.id} className="space-y-2">
-                  <div className="max-w-[92%] rounded-2xl rounded-bl-sm border border-[var(--border)] bg-[var(--surface-alt)] px-3.5 py-2.5 text-[var(--text)]">
+                  <div className="max-w-[92%] rounded-2xl rounded-bl-sm border border-border bg-secondary px-3.5 py-2.5 text-foreground">
                     <ChatbotMessage role="assistant" text={msg.text} />
                   </div>
                   {msg.products?.length > 0 && (
@@ -274,20 +285,22 @@ export function ChatbotWidget() {
             {messages.length === 1 && !sending && (
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {WELCOME_CHIPS.map((chip) => (
-                  <button
+                  <Button
                     key={chip}
                     type="button"
+                    variant="secondary"
+                    size="pill"
                     onClick={() => sendMessage(chip)}
-                    className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--text)] hover:border-[#292923] hover:bg-[#eacbf9] hover:text-[#292923]"
+                    className="h-auto bg-card px-3 py-1.5 font-normal hover:border-[#292923] hover:bg-primary hover:text-primary-foreground"
                   >
                     {chip}
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}
 
             {sending && (
-              <div className="w-fit rounded-2xl rounded-bl-sm border border-[var(--border)] bg-[var(--surface-alt)] px-3.5 py-2 text-xs text-[var(--text-muted)]">
+              <div className="w-fit rounded-2xl rounded-bl-sm border border-border bg-secondary px-3.5 py-2 text-xs text-muted-foreground">
                 Thinking...
               </div>
             )}
@@ -300,9 +313,9 @@ export function ChatbotWidget() {
               sendMessage(input);
             }}
             aria-label="Send a message to the shopping assistant"
-            className="flex shrink-0 items-center gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           >
-            <input
+            <Input
               ref={inputRef}
               type="text"
               value={input}
@@ -313,16 +326,17 @@ export function ChatbotWidget() {
               aria-label="Chat message"
               autoComplete="off"
               enterKeyHint="send"
-              className="h-10 min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] focus:border-[#ac6bd1] focus:outline-none focus:ring-2 focus:ring-[#ac6bd1]/25 focus-visible:outline-none disabled:opacity-60"
+              className="h-10 min-w-0 flex-1 rounded-full px-4 focus-visible:outline-none"
             />
-            <button
+            <Button
               type="submit"
+              size="icon"
               disabled={sending || !input.trim()}
               aria-label="Send message"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#292923] bg-[#eacbf9] text-[#292923] hover:bg-[#dfb4f3] disabled:opacity-45"
+              className="h-10 w-10 shrink-0 rounded-full"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
-            </button>
+            </Button>
           </form>
         </section>
       )}
@@ -331,15 +345,41 @@ export function ChatbotWidget() {
         ref={toggleRef}
         type="button"
         onClick={() => (open ? closePanel() : openPanel())}
-        aria-label="Open buyKaro shopping assistant"
+        aria-label={open ? "Close buyKaro shopping assistant" : "Open buyKaro shopping assistant"}
         aria-expanded={open}
         aria-controls="chatbot-panel"
         className={`${
           open ? "hidden sm:inline-flex" : "inline-flex"
-        } fixed bottom-5 right-5 z-50 items-center gap-2 rounded-full border border-[#292923] bg-[#eacbf9] px-4 py-3 text-sm font-semibold text-[#292923] shadow-lg transition-transform hover:scale-[1.03] hover:bg-[#dfb4f3]`}
+        } group fixed bottom-5 right-5 z-50 h-14 w-14 items-center justify-center rounded-full border border-[#292923] bg-[#eacbf9] text-[#292923] shadow-lg transition-transform duration-200 hover:scale-105 hover:bg-[#dfb4f3] active:scale-95 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#ac6bd1] focus-visible:ring-offset-2`}
       >
-        <MessageCircle className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
-        <span>Ask buyKaro</span>
+        {!open && (
+          <>
+            <span
+              aria-hidden="true"
+              className="chatbot-fab-ring pointer-events-none absolute inset-0 rounded-full border-2 border-[#ac6bd1]/60"
+            />
+            <span
+              aria-hidden="true"
+              className="chatbot-fab-orbit pointer-events-none absolute inset-1.5 rounded-full"
+            >
+              <span className="block mx-auto h-1.5 w-1.5 rounded-full bg-[#292923]/65" />
+            </span>
+          </>
+        )}
+        <span className="relative flex h-full w-full items-center justify-center">
+          {open ? (
+            <X className="h-5 w-5 transition-transform duration-200 group-hover:rotate-90" strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <>
+              <MessageCircle className="chatbot-fab-icon h-6 w-6" strokeWidth={1.9} aria-hidden="true" />
+              <Sparkles
+                className="chatbot-fab-spark pointer-events-none absolute right-2.5 top-2.5 h-3 w-3 text-[#292923]"
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
+            </>
+          )}
+        </span>
       </button>
     </>
   );
