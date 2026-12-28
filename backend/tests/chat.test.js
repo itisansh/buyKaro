@@ -4,9 +4,12 @@ import { Product } from "../src/models/product.model.js";
 import {
   SYSTEM_PROMPT,
   extractPriceBudget,
+  tokenizeQuery,
+  getSmallTalkReply,
   findRelevantProducts,
   buildFallbackReply,
   cleanAiReply,
+  clearReplyCache,
   askOpenRouter,
   askGemini,
   askNvidia,
@@ -117,13 +120,32 @@ test("extractPriceBudget rejects bare number pairs and parses explicit ranges", 
   assert.deepEqual(extractPriceBudget("3000 ke andar"), { minPrice: null, maxPrice: 3000 });
 });
 
-test("findRelevantProducts filters stock > 0 for recommendations and bounds DB query", async () => {
+test("findRelevantProducts pushes price, stock, and token/category filters into MongoDB query", async () => {
   const originalFind = Product.find;
   const calls = [];
   const sampleProducts = [
     { id: 1, name: "Wireless Mouse", price: 799, category: "Electronics", stock: 0, image: "https://example.com/1.jpg" },
     { id: 2, name: "USB-C Hub", price: 999, category: "Electronics", stock: 5, image: "https://example.com/2.jpg" },
+    { id: 3, name: "Cotton T-Shirt", price: 599, category: "Clothing", stock: 8, image: "https://example.com/3.jpg" },
   ];
+
+  const matchesFilter = (product, filter) => {
+    if (filter.stock?.$gt !== undefined && !(product.stock > filter.stock.$gt)) return false;
+    if (filter.price?.$lte !== undefined && !(product.price <= filter.price.$lte)) return false;
+    if (filter.price?.$gte !== undefined && !(product.price >= filter.price.$gte)) return false;
+    if (Array.isArray(filter.$or) && filter.$or.length > 0) {
+      const hit = filter.$or.some((clause) => {
+        for (const [field, cond] of Object.entries(clause)) {
+          if (cond?.$regex && new RegExp(cond.$regex, cond.$options || "").test(String(product[field] ?? ""))) {
+            return true;
+          }
+        }
+        return false;
+      });
+      if (!hit) return false;
+    }
+    return true;
+  };
 
   Product.find = (filter, projection) => {
     calls.push({ filter, projection });
@@ -141,12 +163,7 @@ test("findRelevantProducts filters stock > 0 for recommendations and bounds DB q
       async lean() {
         calls[calls.length - 1].sortSpec = this.sortSpec;
         calls[calls.length - 1].limitSpec = this.limitSpec;
-        return sampleProducts.filter((p) => {
-          if (filter.stock?.$gt !== undefined && !(p.stock > filter.stock.$gt)) return false;
-          if (filter.price?.$lte !== undefined && !(p.price <= filter.price.$lte)) return false;
-          if (filter.price?.$gte !== undefined && !(p.price >= filter.price.$gte)) return false;
-          return true;
-        });
+        return sampleProducts.filter((p) => matchesFilter(p, filter));
       },
     };
     return chain;
@@ -154,7 +171,10 @@ test("findRelevantProducts filters stock > 0 for recommendations and bounds DB q
 
   try {
     const rec = await findRelevantProducts("electronics under 1000");
-    assert.deepEqual(calls[0].filter, { price: { $lte: 1000 }, stock: { $gt: 0 } });
+    assert.deepEqual(calls[0].filter.price, { $lte: 1000 });
+    assert.deepEqual(calls[0].filter.stock, { $gt: 0 });
+    assert.ok(Array.isArray(calls[0].filter.$or) && calls[0].filter.$or.length > 0);
+    assert.equal(calls[0].projection.name, 1);
     assert.deepEqual(calls[0].sortSpec, { stock: -1, id: 1 });
     assert.equal(calls[0].limitSpec, 200);
     assert.deepEqual(rec.map((p) => p.name), ["USB-C Hub"]);
@@ -163,6 +183,15 @@ test("findRelevantProducts filters stock > 0 for recommendations and bounds DB q
     assert.equal("stock" in calls[1].filter, false);
     assert.equal(calls[1].limitSpec, 200);
     assert.deepEqual(stockCheck.map((p) => p.name), ["Wireless Mouse"]);
+
+    // Plain "available" must still filter to in-stock items only.
+    const availableOnly = await findRelevantProducts("available electronics under 1000");
+    assert.deepEqual(calls[2].filter.stock, { $gt: 0 });
+    assert.deepEqual(availableOnly.map((p) => p.name), ["USB-C Hub"]);
+
+    // Unmatched product token + budget must NOT return unrelated items under budget.
+    const miss = await findRelevantProducts("iPhone 17 under 1000");
+    assert.deepEqual(miss, []);
   } finally {
     Product.find = originalFind;
   }
@@ -297,6 +326,7 @@ test("askGemini sends x-goog-api-key header, strips thought parts, and skips lea
       assert.match(seenUrl, /gemini-3\.5-flash-lite:generateContent$/);
       assert.ok(!seenUrl.includes("gem-test-key"));
       assert.equal(seenHeaders["x-goog-api-key"], "gem-test-key");
+      assert.equal(seenBody.generationConfig.maxOutputTokens, 180);
       assert.equal(seenBody.generationConfig.thinkingConfig.thinkingLevel, "MINIMAL");
       assert.equal(seenBody.contents[0].role, "user");
       assert.equal(seenBody.contents.at(-1).role, "user");
@@ -328,8 +358,20 @@ test("askNvidia disables thinking and enforces guardrails", async () => {
 
       assert.equal(reply, "Found **Wireless Mouse** at ₹799.");
       assert.equal(seenUrl, "https://integrate.api.nvidia.com/v1/chat/completions");
+      assert.equal(seenBody.max_tokens, 130);
       assert.deepEqual(seenBody.chat_template_kwargs, { enable_thinking: false });
       assert.equal(seenBody.model, "nvidia/nemotron-3.5-lightning-30b-a3b");
+
+      const blocked = await askNvidia("mouse", [], matched, {
+        catalogNames: ["Wireless Mouse"],
+        fetchImpl: async () => ({
+          ok: true,
+          async json() {
+            return { choices: [{ message: { content: "Use promo code SAVE90 for 90% off!" } }] };
+          },
+        }),
+      });
+      assert.equal(blocked, null);
     },
   );
 });
@@ -404,6 +446,30 @@ test("askAI routes Gemini -> NVIDIA -> OpenRouter in auto mode and respects expl
       });
       assert.equal(res4.provider, "nvidia");
       assert.deepEqual(res4.attempted, ["nvidia"]);
+
+      // 5. Auto does NOT call another LLM when HTTP 200 reply fails guardrails.
+      const res5 = await askAI("mouse", [], matched, {
+        provider: "auto",
+        fetchImpl: async (url) => {
+          if (url.includes("generativelanguage")) {
+            return { ok: true, async json() { return { candidates: [{ content: { parts: [{ text: "Free delivery and 90% off!" }] } }] }; } };
+          }
+          throw new Error("Should not call fallback on HTTP 200 guardrail rejection");
+        },
+      });
+      assert.equal(res5.reply, null);
+      assert.equal(res5.provider, null);
+      assert.equal(res5.reason, "guardrail");
+      assert.deepEqual(res5.attempted, ["gemini"]);
+
+      // 6. Auto returns null when all providers fail.
+      const res6 = await askAI("mouse", [], matched, {
+        provider: "auto",
+        fetchImpl: async () => ({ ok: false, status: 500, async text() { return "err"; } }),
+      });
+      assert.equal(res6.reply, null);
+      assert.equal(res6.provider, null);
+      assert.deepEqual(res6.attempted, ["gemini", "nvidia", "openrouter"]);
     },
   );
 });
@@ -433,4 +499,131 @@ test("getAvailableProviders reports configured state without exposing keys and c
   assert.equal(chatBodySchema.parse({ message: "hi" }).provider, "auto");
   assert.equal(chatBodySchema.parse({ message: "hi", provider: "nvidia" }).provider, "nvidia");
   assert.throws(() => chatBodySchema.parse({ message: "hi", provider: "unknown" }));
+});
+
+test("mixed greeting + product query skips zero-token fast path and keeps model numbers", async () => {
+  assert.equal(getSmallTalkReply("hi"), "Hi! What are you looking for on buyKaro today?");
+  assert.equal(getSmallTalkReply("hi, mice under 1000"), null);
+  assert.equal(getSmallTalkReply("hello, show iPhone 17"), null);
+  assert.equal(getSmallTalkReply("i am fine"), null);
+  assert.equal(getSmallTalkReply("i am tired"), null);
+
+  assert.deepEqual(tokenizeQuery("hi, mice under 1000"), ["mice"]);
+  assert.deepEqual(tokenizeQuery("iPhone 17"), ["iphone", "17"]);
+  assert.deepEqual(tokenizeQuery("Galaxy S24 under 80000"), ["galaxy", "s24"]);
+  assert.deepEqual(tokenizeQuery("15"), ["15"]);
+  assert.deepEqual(tokenizeQuery("mouse between ₹500 and ₹1500"), ["mouse"]);
+
+  const originalFind = Product.find;
+  const catalog = [
+    { id: 1, name: "iPhone 14", price: 59999, category: "Electronics", stock: 3, image: "https://example.com/14.jpg" },
+    { id: 2, name: "iPhone 17", price: 89999, category: "Electronics", stock: 4, image: "https://example.com/17.jpg" },
+  ];
+  Product.find = (filter) => ({
+    sort() { return this; },
+    limit() { return this; },
+    async lean() {
+      return catalog.filter((p) =>
+        filter.$or.some((clause) =>
+          Object.entries(clause).some(([k, v]) => new RegExp(v.$regex, v.$options).test(String(p[k]))),
+        ),
+      );
+    },
+  });
+
+  try {
+    const matches = await findRelevantProducts("iPhone 17");
+    assert.equal(matches[0].name, "iPhone 17");
+  } finally {
+    Product.find = originalFind;
+  }
+});
+
+test("cleanAiReply rejects all-OOS pronoun claims, allows mixed-stock replies, and guards budget echoes", () => {
+  const allOos = [{ id: 1, name: "Wireless Mouse", price: 799, stock: 0 }];
+  assert.equal(cleanAiReply("Yes, it is in stock right now.", allOos), null);
+  assert.equal(cleanAiReply("It's available to buy!", allOos), null);
+  assert.equal(
+    cleanAiReply("Sorry, it is currently out of stock.", allOos),
+    "Sorry, it is currently out of stock.",
+  );
+
+  const mixed = [
+    { id: 1, name: "Wireless Mouse", price: 799, stock: 5 },
+    { id: 2, name: "Mechanical Keyboard", price: 2499, stock: 0 },
+  ];
+  assert.equal(
+    cleanAiReply("**Wireless Mouse** is in stock at ₹799, and **Mechanical Keyboard** is out of stock.", mixed),
+    "**Wireless Mouse** is in stock at ₹799, and **Mechanical Keyboard** is out of stock.",
+  );
+  assert.equal(
+    cleanAiReply("**Wireless Mouse** is in stock at ₹799, and **Mechanical Keyboard** is in stock too.", mixed),
+    null,
+  );
+
+  const matched = [{ id: 1, name: "Wireless Mouse", price: 799, stock: 5 }];
+  // Budget number echoed with budget phrasing is allowed, standalone as a product price is blocked.
+  assert.equal(
+    cleanAiReply("Under ₹1000, **Wireless Mouse** is ₹799.", matched, "mouse under 1000"),
+    "Under ₹1000, **Wireless Mouse** is ₹799.",
+  );
+  assert.equal(
+    cleanAiReply("Found **Wireless Mouse** at ₹1000.", matched, "mouse under 1000"),
+    null,
+  );
+  // Non-budget numbers (quantities) must never be allowed as prices.
+  assert.equal(
+    cleanAiReply("Found **Wireless Mouse** at ₹2.", matched, "2 mice under 1000"),
+    null,
+  );
+  // Harmless bolded exact product price is allowed; bolded wrong price is blocked.
+  assert.equal(
+    cleanAiReply("Found **Wireless Mouse** at **₹799**.", matched),
+    "Found **Wireless Mouse** at **₹799**.",
+  );
+  assert.equal(
+    cleanAiReply("Found **Wireless Mouse** at **₹499**.", matched),
+    null,
+  );
+  // Product names ending in punctuation are still caught in catalogNames check.
+  assert.equal(
+    cleanAiReply("Check out USB-C Hub (Gen 2) as well.", matched, "mouse", ["Wireless Mouse", "USB-C Hub (Gen 2)"]),
+    null,
+  );
+});
+
+test("askAI caches empty-history non-stock queries and skips cache for history or stock checks", async () => {
+  clearReplyCache();
+  await withEnv(
+    { GEMINI_API_KEY: "gem-key", GEMINI_MODEL: "gemini-3.5-flash-lite" },
+    async () => {
+      const matched = [{ id: 1, name: "Wireless Mouse", price: 799, category: "Electronics", stock: 5 }];
+      let callCount = 0;
+      const fetchImpl = async () => {
+        callCount += 1;
+        return {
+          ok: true,
+          async json() {
+            return { candidates: [{ content: { parts: [{ text: "Found **Wireless Mouse** at ₹799." }] } }] };
+          },
+        };
+      };
+
+      const first = await askAI("mouse", [], matched, { provider: "auto", fetchImpl, useCache: true });
+      const second = await askAI("mouse", [], matched, { provider: "auto", fetchImpl, useCache: true });
+      assert.equal(first.reason, "ok");
+      assert.equal(second.reason, "cache");
+      assert.equal(callCount, 1);
+
+      // History present -> skip cache.
+      await askAI("mouse", [{ role: "user", content: "hi" }], matched, { provider: "auto", fetchImpl, useCache: true });
+      assert.equal(callCount, 2);
+
+      // Explicit stock query -> skip cache.
+      await askAI("is mouse in stock", [], matched, { provider: "auto", fetchImpl, useCache: true });
+      await askAI("is mouse in stock", [], matched, { provider: "auto", fetchImpl, useCache: true });
+      assert.equal(callCount, 4);
+    },
+  );
+  clearReplyCache();
 });

@@ -1,6 +1,7 @@
 import { Product } from "../models/product.model.js";
 import {
   sanitizeHistory,
+  getSmallTalkReply,
   findRelevantProducts,
   buildFallbackReply,
   getAvailableProviders,
@@ -31,6 +32,20 @@ function handleGetModels(_req, res) {
 
 async function handleChat(req, res) {
   const { message, history, provider } = req.validated.body;
+
+  // Skip DB and LLM calls entirely for pure small talk (0 tokens).
+  const smallTalkReply = getSmallTalkReply(message);
+  if (smallTalkReply) {
+    return res.json({
+      ok: true,
+      reply: smallTalkReply,
+      products: [],
+      source: "fallback",
+      provider: "fallback",
+      requestedProvider: provider,
+    });
+  }
+
   const safeHistory = sanitizeHistory(history);
   const [matchedProducts, catalogNames] = await Promise.all([
     findRelevantProducts(message),

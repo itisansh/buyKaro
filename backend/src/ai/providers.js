@@ -1,7 +1,13 @@
-import { AUTO_PROVIDER_TIMEOUT_MS, OPENROUTER_TIMEOUT_MS } from "./prompt.js";
-import { askGemini } from "./gemini.js";
-import { askNvidia } from "./nvidia.js";
-import { askOpenRouter } from "./openrouter.js";
+import {
+  DEFAULT_PROVIDER_ORDER,
+  AUTO_PROVIDER_TIMEOUT_MS,
+  PROVIDER_TIMEOUT_MS,
+} from "./prompt.js";
+import { isExplicitStockQuery } from "./search.js";
+import { buildCacheKey, getCachedReply, setCachedReply } from "./cache.js";
+import { callGemini } from "./gemini.js";
+import { callNvidia } from "./nvidia.js";
+import { callOpenRouter } from "./openrouter.js";
 
 function hasGeminiKey() {
   return Boolean(process.env.GEMINI_API_KEY?.trim());
@@ -14,6 +20,12 @@ function hasNvidiaKey() {
 function hasOpenRouterKey() {
   return Boolean(process.env.OPENROUTER_API_KEY?.trim() && process.env.OPENROUTER_MODEL?.trim());
 }
+
+const PROVIDER_MAP = {
+  gemini: { isConfigured: hasGeminiKey, call: callGemini },
+  nvidia: { isConfigured: hasNvidiaKey, call: callNvidia },
+  openrouter: { isConfigured: hasOpenRouterKey, call: callOpenRouter },
+};
 
 function getAvailableProviders() {
   const geminiReady = hasGeminiKey();
@@ -52,56 +64,79 @@ async function askAI(
   message,
   safeHistory,
   matchedProducts,
-  { provider = "auto", catalogNames = [], fetchImpl = fetch, timeoutMs } = {},
+  {
+    provider = "auto",
+    catalogNames = [],
+    fetchImpl = fetch,
+    timeoutMs,
+    useCache = fetchImpl === fetch,
+  } = {},
 ) {
-  const directOptions = {
-    catalogNames,
-    fetchImpl,
-    timeoutMs: timeoutMs ?? OPENROUTER_TIMEOUT_MS,
-  };
+  const canCache =
+    useCache &&
+    Array.isArray(safeHistory) &&
+    safeHistory.length === 0 &&
+    !isExplicitStockQuery(message);
+  const cacheKey = canCache ? buildCacheKey(provider, message, matchedProducts) : null;
 
-  if (provider === "gemini") {
-    const reply = await askGemini(message, safeHistory, matchedProducts, directOptions);
-    return { reply, provider: reply ? "gemini" : null, attempted: ["gemini"] };
+  if (cacheKey) {
+    const cached = getCachedReply(cacheKey);
+    if (cached) {
+      return {
+        reply: cached.reply,
+        provider: cached.provider,
+        attempted: [],
+        reason: "cache",
+      };
+    }
   }
 
-  if (provider === "nvidia") {
-    const reply = await askNvidia(message, safeHistory, matchedProducts, directOptions);
-    return { reply, provider: reply ? "nvidia" : null, attempted: ["nvidia"] };
+  const direct = PROVIDER_MAP[provider];
+  if (direct) {
+    const result = await direct.call(message, safeHistory, matchedProducts, {
+      catalogNames,
+      fetchImpl,
+      timeoutMs: timeoutMs ?? PROVIDER_TIMEOUT_MS,
+    });
+    if (result.reply && cacheKey) setCachedReply(cacheKey, result.reply, provider);
+    return {
+      reply: result.reply,
+      provider: result.reply ? provider : null,
+      attempted: [provider],
+      reason: result.status,
+    };
   }
 
-  if (provider === "openrouter") {
-    const reply = await askOpenRouter(message, safeHistory, matchedProducts, directOptions);
-    return { reply, provider: reply ? "openrouter" : null, attempted: ["openrouter"] };
-  }
-
-  // Auto mode order: Gemini (primary) -> NVIDIA (fallback) -> OpenRouter (backup).
+  // Auto mode order follows DEFAULT_PROVIDER_ORDER.
   const autoOptions = {
     catalogNames,
     fetchImpl,
     timeoutMs: timeoutMs ?? AUTO_PROVIDER_TIMEOUT_MS,
   };
   const attempted = [];
+  let lastReason = "unconfigured";
 
-  if (hasGeminiKey()) {
-    attempted.push("gemini");
-    const reply = await askGemini(message, safeHistory, matchedProducts, autoOptions);
-    if (reply) return { reply, provider: "gemini", attempted };
+  for (const id of DEFAULT_PROVIDER_ORDER) {
+    const entry = PROVIDER_MAP[id];
+    if (!entry?.isConfigured()) continue;
+
+    attempted.push(id);
+    const result = await entry.call(message, safeHistory, matchedProducts, autoOptions);
+
+    if (result.reply) {
+      if (cacheKey) setCachedReply(cacheKey, result.reply, id);
+      return { reply: result.reply, provider: id, attempted, reason: "ok" };
+    }
+
+    // Do NOT waste tokens calling another LLM when HTTP 200 content only failed guardrails.
+    if (result.status === "guardrail") {
+      return { reply: null, provider: null, attempted, reason: "guardrail" };
+    }
+
+    lastReason = result.status;
   }
 
-  if (hasNvidiaKey()) {
-    attempted.push("nvidia");
-    const reply = await askNvidia(message, safeHistory, matchedProducts, autoOptions);
-    if (reply) return { reply, provider: "nvidia", attempted };
-  }
-
-  if (hasOpenRouterKey()) {
-    attempted.push("openrouter");
-    const reply = await askOpenRouter(message, safeHistory, matchedProducts, autoOptions);
-    if (reply) return { reply, provider: "openrouter", attempted };
-  }
-
-  return { reply: null, provider: null, attempted };
+  return { reply: null, provider: null, attempted, reason: lastReason };
 }
 
 export { getAvailableProviders, askAI };

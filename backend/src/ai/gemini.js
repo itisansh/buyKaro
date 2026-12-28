@@ -1,10 +1,11 @@
 import {
-  SYSTEM_PROMPT,
   GEMINI_BASE_URL,
   DEFAULT_GEMINI_MODEL,
-  OPENROUTER_TIMEOUT_MS,
+  PROVIDER_TIMEOUT_MS,
+  GEMINI_MAX_OUTPUT_TOKENS,
 } from "./prompt.js";
 import { cleanAiReply } from "./guardrails.js";
+import { buildSystemContent, postJsonWithTimeout } from "./http.js";
 
 // Gemini expects roles "user" and "model", starting and ending with "user".
 function buildGeminiMessages(safeHistory, message) {
@@ -32,87 +33,74 @@ function buildGeminiMessages(safeHistory, message) {
   return contents;
 }
 
-async function askGemini(
+async function callGemini(
   message,
   safeHistory,
   matchedProducts,
-  { catalogNames = [], fetchImpl = fetch, timeoutMs = OPENROUTER_TIMEOUT_MS } = {},
+  { catalogNames = [], fetchImpl = fetch, timeoutMs = PROVIDER_TIMEOUT_MS } = {},
 ) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
   if (!apiKey) {
     console.warn("Gemini skipped: GEMINI_API_KEY is missing.");
-    return null;
+    return { reply: null, status: "error" };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const systemContent = buildSystemContent(matchedProducts);
+  const cleanModel = model.replace(/^models\//, "");
+  const url = `${GEMINI_BASE_URL}/${encodeURIComponent(cleanModel)}:generateContent`;
 
-  try {
-    const suppliedProducts = matchedProducts.map(({ id, name, price, category, stock }) => ({
-      id,
-      name,
-      price,
-      category,
-      stock,
-      inStock: stock > 0,
-    }));
-
-    const systemContent = `${SYSTEM_PROMPT}\n\n<matched_products count="${suppliedProducts.length}">\n${JSON.stringify(suppliedProducts)}\n</matched_products>`;
-    const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
-
-    const response = await fetchImpl(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
+  const result = await postJsonWithTimeout(
+    url,
+    {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+    {
+      systemInstruction: {
+        parts: [{ text: systemContent }],
       },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemContent }],
+      contents: buildGeminiMessages(safeHistory, message),
+      generationConfig: {
+        maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
+        thinkingConfig: {
+          thinkingLevel: "MINIMAL",
         },
-        contents: buildGeminiMessages(safeHistory, message),
-        generationConfig: {
-          maxOutputTokens: 260,
-          thinkingConfig: {
-            thinkingLevel: "MINIMAL",
-          },
-        },
-      }),
-      signal: controller.signal,
-    });
+      },
+    },
+    { fetchImpl, timeoutMs, label: "Gemini" },
+  );
 
-    if (!response.ok) {
-      const errText = await response.text().catch(() => "");
-      console.error("Gemini API error:", response.status, errText.slice(0, 250));
-      return null;
-    }
+  if (!result.ok) return { reply: null, status: "error" };
 
-    const data = await response.json();
-    const parts = data?.candidates?.[0]?.content?.parts || [];
-    let content = "";
-    for (const part of parts) {
-      if (part?.thought) continue;
-      if (typeof part?.text === "string") content += part.text;
-    }
-
-    content = content.trim();
-    if (!content) {
-      console.error("Gemini returned empty content (finishReason:", data?.candidates?.[0]?.finishReason, ")");
-      return null;
-    }
-
-    const cleaned = cleanAiReply(content, matchedProducts, message, catalogNames);
-    if (!cleaned) {
-      console.warn("Gemini reply rejected by guardrail:", content.slice(0, 200));
-    }
-    return cleaned;
-  } catch (err) {
-    console.error("Gemini request failed:", err?.name === "AbortError" ? "timeout" : err?.message);
-    return null;
-  } finally {
-    clearTimeout(timer);
+  const parts = result.data?.candidates?.[0]?.content?.parts || [];
+  let content = "";
+  for (const part of parts) {
+    if (part?.thought) continue;
+    if (typeof part?.text === "string") content += part.text;
   }
+
+  content = content.trim();
+  if (!content) {
+    const reason =
+      result.data?.candidates?.[0]?.finishReason ||
+      result.data?.promptFeedback?.blockReason;
+    console.error("Gemini returned empty content (reason:", reason, ")");
+    return { reply: null, status: "error" };
+  }
+
+  const cleaned = cleanAiReply(content, matchedProducts, message, catalogNames);
+  if (!cleaned) {
+    console.warn("Gemini reply rejected by guardrail:", content.slice(0, 200));
+    return { reply: null, status: "guardrail" };
+  }
+
+  return { reply: cleaned, status: "ok" };
 }
 
-export { askGemini };
+async function askGemini(message, safeHistory, matchedProducts, options) {
+  const result = await callGemini(message, safeHistory, matchedProducts, options);
+  return result.reply;
+}
+
+export { callGemini, askGemini };
