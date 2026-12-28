@@ -109,10 +109,51 @@ function initChatbot() {
     messages.scrollTop = messages.scrollHeight;
   }
 
+  // Render the small markdown subset the assistant uses (**bold**, "- "
+  // bullet lines) as real DOM nodes. Text always goes through textContent,
+  // never innerHTML, so model output cannot inject markup.
+  function appendInline(parent, text) {
+    const parts = text.split(/(\*\*[^*]+\*\*)/g);
+    for (const part of parts) {
+      if (!part) continue;
+      if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+        parent.appendChild(createEl("strong", null, part.slice(2, -2)));
+      } else {
+        parent.appendChild(document.createTextNode(part.replace(/\*([^*]+)\*/g, "$1")));
+      }
+    }
+  }
+
+  function renderRichText(container, text) {
+    let list = null;
+    for (const rawLine of String(text).split(/\n+/)) {
+      const line = rawLine.trim();
+      if (!line) { list = null; continue; }
+      const bullet = line.match(/^[-\u2022]\s+(.*)$/);
+      if (bullet) {
+        if (!list) {
+          list = createEl("ul", "chatbot-message-list");
+          container.appendChild(list);
+        }
+        const item = createEl("li");
+        appendInline(item, bullet[1]);
+        list.appendChild(item);
+      } else {
+        list = null;
+        const para = createEl("p", "chatbot-message-text");
+        appendInline(para, line.replace(/^#{1,6}\s+/, ""));
+        container.appendChild(para);
+      }
+    }
+  }
+
   function appendMessage(role, text, products = []) {
     const bubble = createEl("div", `chatbot-message chatbot-message-${role}`);
-    const body = createEl("p", "chatbot-message-text", text);
-    bubble.appendChild(body);
+    if (role === "assistant") {
+      renderRichText(bubble, text);
+    } else {
+      bubble.appendChild(createEl("p", "chatbot-message-text", text));
+    }
     if (Array.isArray(products) && products.length > 0) {
       bubble.appendChild(buildProductCards(products));
     }

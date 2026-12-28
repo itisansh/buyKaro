@@ -2382,3 +2382,23 @@ body {
     transition: none;
   }
 }
+
+/* Chatbot rich-text replies: real paragraphs, lists, and bold
+   instead of raw markdown characters. */
+.chatbot-message-text + .chatbot-message-text,
+.chatbot-message-text + .chatbot-message-list,
+.chatbot-message-list + .chatbot-message-text {
+  margin-top: 8px;
+}
+
+.chatbot-message-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chatbot-message strong {
+  font-weight: 700;
+}
