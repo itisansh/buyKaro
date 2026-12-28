@@ -66,4 +66,49 @@ function verifyRazorpaySignature(razorpayOrderId, razorpayPaymentId, signature, 
   return crypto.timingSafeEqual(expectedBuf, receivedBuf);
 }
 
-export { getRazorpayConfig, createRazorpayOrder, verifyRazorpaySignature };
+// Reuses RAZORPAY_KEY_SECRET intentionally so no extra env var is required.
+// When enabling webhooks in Razorpay Dashboard, set the webhook secret to the same value.
+function getRazorpayWebhookSecret() {
+  return process.env.RAZORPAY_KEY_SECRET?.trim() || "";
+}
+
+function verifyRazorpayWebhookSignature(rawBody, signature, secret) {
+  if (
+    (!Buffer.isBuffer(rawBody) && typeof rawBody !== "string") ||
+    typeof signature !== "string" ||
+    typeof secret !== "string" ||
+    !secret
+  ) {
+    return false;
+  }
+  const trimmedSig = signature.trim();
+  if (!/^[a-f0-9]{64}$/i.test(trimmedSig)) return false;
+
+  const expectedHex = crypto
+    .createHmac("sha256", secret)
+    .update(rawBody)
+    .digest("hex");
+
+  const expectedBuf = Buffer.from(expectedHex.toLowerCase(), "hex");
+  const receivedBuf = Buffer.from(trimmedSig.toLowerCase(), "hex");
+  if (expectedBuf.length !== receivedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, receivedBuf);
+}
+
+async function refundRazorpayPayment(paymentId, amountPaise, notes = {}) {
+  const razorpay = getRazorpayClient();
+  return razorpay.payments.refund(paymentId, {
+    amount: amountPaise,
+    speed: "normal",
+    notes,
+  });
+}
+
+export {
+  getRazorpayConfig,
+  getRazorpayWebhookSecret,
+  createRazorpayOrder,
+  verifyRazorpaySignature,
+  verifyRazorpayWebhookSignature,
+  refundRazorpayPayment,
+};

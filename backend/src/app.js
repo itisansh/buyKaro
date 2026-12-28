@@ -8,6 +8,7 @@ import cartRoutes from "./routes/cart.routes.js";
 import orderRoutes from "./routes/orders.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import chatRoutes from "./routes/chat.routes.js";
+import { handleRazorpayWebhook } from "./controllers/orders.controller.js";
 import {
   getSessionCookieOptions,
   notFoundHandler,
@@ -33,6 +34,14 @@ function createApp({ sessionSecret = process.env.SESSION_SECRET } = {}) {
   const app = express();
 
   app.set("trust proxy", 1);
+
+  // Raw body required so Razorpay webhook HMAC is computed on the exact wire bytes.
+  app.post(
+    "/api/orders/razorpay/webhook",
+    express.raw({ type: "application/json", limit: "64kb" }),
+    handleRazorpayWebhook,
+  );
+
   app.use(express.json({ limit: "16kb" }));
 
   // Clean page URLs served from /public
