@@ -56,6 +56,7 @@ const STOP_WORDS = new Set([
   "popular", "trending", "top", "all", "everything", "catalog", "collection",
   "mujhe", "chahiye", "ke", "andar", "tak", "se", "kam", "hai", "kya", "dikhao",
   "cheapest", "lowest", "gift", "girlfriend", "boyfriend", "wife", "husband", "friend",
+  "my", "your", "our", "their", "his", "her", "product",
 ]);
 
 // Everyday words shoppers use that are not literal category names.
@@ -228,8 +229,8 @@ async function findRelevantProducts(message) {
   // No words and no budget match: keep browse-intent results.
   const wordMatches = scored.filter(entry => entry.score > 0);
   const kept = wordMatches.length || !hasBudget
-    ? (tokens.length ? wordMatches : scored)
-    : scored;
+    ? (tokens.length ? wordMatches : [...scored])
+    : [...scored];
   scored.length = 0;
   scored.push(...kept);
 
