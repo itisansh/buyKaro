@@ -1,24 +1,57 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
+import { Loader2, ShoppingBag } from "lucide-react";
 import { SafeImage } from "./SafeImage.jsx";
+import { TiltCard } from "@/components/motion/TiltCard.jsx";
 import { Button } from "@/components/ui/button";
 import { useCart } from "../context/CartContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
-import { buildLoginUrl, formatPrice } from "../lib/utils.js";
+import { useFlyToCart } from "@/animations/FlyToCartContext.jsx";
+import { useDeviceCapabilities } from "@/animations/useDeviceCapabilities.js";
+import { buildLoginUrl, cn, formatPrice } from "../lib/utils.js";
 
-export function ProductCard({ product }) {
-  const { addItem } = useCart();
+const LOW_STOCK_THRESHOLD = 5;
+
+export function ProductCard({ product, index = 0 }) {
+  const { items, addItem } = useCart();
   const { showToast } = useToast();
+  const { triggerFly } = useFlyToCart();
+  const { prefersReducedMotion, isFinePointer } = useDeviceCapabilities();
   const navigate = useNavigate();
   const location = useLocation();
-  const [busy, setBusy] = useState(false);
 
-  const outOfStock = Number(product.stock) === 0;
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState(false);
+  const imgRef = useRef(null);
+  const addedTimerRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  const stock = Number(product.stock);
+  const outOfStock = !Number.isFinite(stock) || stock <= 0;
+  const lowStock = !outOfStock && stock <= LOW_STOCK_THRESHOLD;
+
+  const qtyInCart = Array.isArray(items)
+    ? Number(items.find((item) => Number(item.id) === Number(product.id))?.quantity) || 0
+    : 0;
+  const maxInCart = !outOfStock && qtyInCart >= stock;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (addedTimerRef.current) {
+        clearTimeout(addedTimerRef.current);
+        addedTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const handleAdd = async () => {
-    if (busy || outOfStock) return;
+    if (busy || outOfStock || maxInCart) return;
     setBusy(true);
     const res = await addItem(product.id);
+    if (!mountedRef.current) return;
     setBusy(false);
 
     if (res.status === 401) {
@@ -26,42 +59,177 @@ export function ProductCard({ product }) {
       navigate(buildLoginUrl(`${location.pathname}${location.search}`));
       return;
     }
-    if (res.ok) showToast("Added to cart.", "success");
-    else showToast(res.message || "Could not add to cart.", "error");
+
+    if (res.ok === true) {
+      showToast("Added to cart.", "success");
+      setAdded(true);
+      if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+      addedTimerRef.current = setTimeout(() => {
+        if (mountedRef.current) setAdded(false);
+      }, 1400);
+      triggerFly(imgRef.current, product.image);
+      return;
+    }
+
+    showToast(res.message || "Could not add to cart.", "error");
   };
 
+  const enterDelay = prefersReducedMotion ? 0 : Math.min(index, 7) * 0.055;
+
   return (
-    <article className="group flex flex-col transition-transform duration-200 hover:-translate-y-0.5">
-      <Link to={`/products/${product.id}`} className="mb-4 block overflow-hidden rounded-lg bg-secondary">
-        <SafeImage
-          src={product.image}
-          alt={product.name}
-          loading="lazy"
-          decoding="async"
-          width="300"
-          height="240"
-          className="h-[180px] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] sm:h-[235px]"
-        />
-      </Link>
-      <h3 className="text-sm font-semibold tracking-tight text-foreground">
-        <Link to={`/products/${product.id}`} className="hover:underline">
-          {product.name}
-        </Link>
-      </h3>
-      <p className="mt-1 text-[15px] text-foreground">₹{formatPrice(product.price)}</p>
-      <p className="mb-3.5 mt-0.5 text-[11px] uppercase tracking-wider text-muted-foreground">
-        {product.category}
-      </p>
-      <Button
-        type="button"
-        variant="outline"
-        size="pill"
-        disabled={outOfStock || busy}
-        onClick={handleAdd}
-        className="mt-auto h-9 w-fit"
+    <motion.article
+      layout={!prefersReducedMotion}
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 28 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
+      viewport={{ once: true, amount: "some" }}
+      transition={
+        prefersReducedMotion
+          ? { duration: 0 }
+          : {
+              layout: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
+              opacity: { duration: 0.35, delay: enterDelay, ease: "easeOut" },
+              y: { duration: 0.45, delay: enterDelay, ease: [0.22, 1, 0.36, 1] },
+            }
+      }
+      className="h-full"
+    >
+      <TiltCard
+        maxTilt={4.5}
+        lift={-6}
+        className="group/card flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card p-2 sm:p-2.5"
       >
-        {outOfStock ? "Out of stock" : busy ? "Adding..." : "Add to Cart"}
-      </Button>
-    </article>
+        <div className="relative z-[15] mb-3 aspect-[4/3] w-full overflow-hidden rounded-lg bg-secondary">
+          <Link
+            to={`/products/${product.id}`}
+            tabIndex={-1}
+            aria-hidden="true"
+            data-cursor="product"
+            className="block h-full w-full"
+          >
+            <SafeImage
+              ref={imgRef}
+              src={product.image}
+              alt={product.name}
+              loading="lazy"
+              decoding="async"
+              width="400"
+              height="300"
+              className={cn(
+                "h-full w-full object-cover",
+                isFinePointer &&
+                  !prefersReducedMotion &&
+                  "transition-transform duration-500 ease-out group-hover/card:scale-[1.04]",
+                outOfStock && "opacity-65 grayscale",
+              )}
+            />
+          </Link>
+
+          {/* Real stock badge: shown ONLY when out of stock or stock <= 5 */}
+          {outOfStock ? (
+            <span className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center rounded-full bg-[var(--text)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--bg)]">
+              Out of stock
+            </span>
+          ) : lowStock ? (
+            <span className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center rounded-full border border-[var(--warning-text)]/25 bg-[var(--warning-bg)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--warning-text)]">
+              Only {stock} left
+            </span>
+          ) : null}
+        </div>
+
+        <motion.div
+          layout={prefersReducedMotion ? false : "position"}
+          className="relative z-[15] flex flex-1 flex-col px-0.5"
+        >
+          <p className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+            {product.category}
+          </p>
+
+          <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-5 tracking-tight text-foreground">
+            <Link
+              to={`/products/${product.id}`}
+              data-cursor="button"
+              className="rounded-sm hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
+            >
+              {product.name}
+            </Link>
+          </h3>
+
+          <div className="mb-3 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="text-[15px] font-semibold tabular-nums text-foreground">
+              ₹{formatPrice(product.price)}
+            </p>
+            {qtyInCart > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--lilac-soft)] px-2 py-0.5 text-[10px] font-semibold leading-none text-[var(--ink)]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--ring)]" aria-hidden="true" />
+                In cart ({qtyInCart})
+              </span>
+            )}
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="pill"
+            disabled={outOfStock || maxInCart || busy}
+            onClick={handleAdd}
+            data-cursor="button"
+            aria-label={
+              outOfStock
+                ? `${product.name} is out of stock`
+                : maxInCart
+                  ? `Maximum quantity of ${product.name} already in cart`
+                  : added
+                    ? `${product.name} added to cart`
+                    : `Add ${product.name} to cart`
+            }
+            className={cn(
+              "group/add relative mt-auto h-9 w-full overflow-hidden border-[var(--border)] px-3 transition-[transform,background-color,border-color,color] duration-150 motion-reduce:transition-none active:scale-[0.96] sm:w-fit sm:px-4",
+              !outOfStock &&
+                !maxInCart &&
+                !busy &&
+                !added &&
+                (prefersReducedMotion
+                  ? "hover:border-[var(--text)] hover:bg-[var(--lilac)] hover:text-[#23231f]"
+                  : "hover:border-[var(--text)] hover:bg-transparent hover:text-[#23231f]"),
+              added && "border-[var(--text)] bg-[var(--lilac)] text-[#23231f]",
+            )}
+          >
+            {!outOfStock && !maxInCart && !busy && !added && !prefersReducedMotion && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 origin-left scale-x-0 bg-[var(--lilac)] transition-transform duration-300 ease-out group-hover/add:scale-x-100"
+              />
+            )}
+            <span className="relative z-10 inline-flex items-center justify-center gap-1.5">
+              {outOfStock ? (
+                "Out of stock"
+              ) : maxInCart ? (
+                "Max in cart"
+              ) : added ? (
+                "Added ✓"
+              ) : busy ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  <span>Adding...</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingBag
+                    className={cn(
+                      "h-3.5 w-3.5",
+                      !prefersReducedMotion &&
+                        "transition-transform duration-200 group-hover/add:-translate-y-0.5 group-hover/add:-rotate-6",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span>Add to Cart</span>
+                </>
+              )}
+            </span>
+          </Button>
+        </motion.div>
+      </TiltCard>
+    </motion.article>
   );
 }

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
 
 const ToastContext = createContext(null);
@@ -39,13 +39,33 @@ export function ToastProvider({ children }) {
     [dismiss],
   );
 
+  // Clear timers for toasts evicted when the queue truncates to 4 items.
+  useEffect(() => {
+    const activeIds = new Set(toasts.map((t) => t.id));
+    for (const [id, timer] of timersRef.current.entries()) {
+      if (!activeIds.has(id)) {
+        clearTimeout(timer);
+        timersRef.current.delete(id);
+      }
+    }
+  }, [toasts]);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const timer of timers.values()) {
+        clearTimeout(timer);
+      }
+      timers.clear();
+    };
+  }, []);
+
+  const contextValue = useMemo(() => ({ showToast }), [showToast]);
+
   return (
-    <ToastContext.Provider value={{ showToast }}>
+    <ToastContext.Provider value={contextValue}>
       {children}
-      <div
-        aria-live="polite"
-        className="fixed bottom-5 left-1/2 z-[100] flex -translate-x-1/2 flex-col items-center gap-2 px-4 pointer-events-none w-full max-w-md"
-      >
+      <div className="bk-toast-slot fixed top-[4.75rem] left-1/2 z-[70] flex w-full max-w-md -translate-x-1/2 flex-col items-center gap-2 px-4 pointer-events-none sm:top-auto sm:bottom-[max(1.25rem,env(safe-area-inset-bottom))]">
         {toasts.map((t) => {
           const Icon = ICONS[t.type];
           return (
@@ -60,7 +80,7 @@ export function ToastProvider({ children }) {
                 type="button"
                 aria-label="Dismiss notification"
                 onClick={() => dismiss(t.id)}
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded opacity-70 hover:opacity-100"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded opacity-70 hover:opacity-100"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>

@@ -22,5 +22,23 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // Extract React/ReactDOM/scheduler into a dedicated vendor-react chunk
+        // so it caches separately while Vite/Rollup naturally code-splits lazy
+        // HeroScene + Three/R3F/Drei without modulepreloading them.
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (
+            id.includes("/node_modules/react/") ||
+            id.includes("/node_modules/react-dom/") ||
+            id.includes("/node_modules/scheduler/")
+          ) {
+            return "vendor-react";
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

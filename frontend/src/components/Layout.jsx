@@ -1,26 +1,182 @@
-import { Outlet, useLocation } from "react-router-dom";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLocation, useNavigationType, useOutlet } from "react-router-dom";
+import { AnimatePresence, motion } from "motion/react";
 import { AnnouncementBar } from "./AnnouncementBar.jsx";
 import { Navbar } from "./Navbar.jsx";
 import { Footer } from "./Footer.jsx";
 import { ChatbotWidget } from "./chatbot/ChatbotWidget.jsx";
+import { LenisProvider, useLenis } from "@/animations/LenisProvider.jsx";
+import { ScrollTrigger } from "@/animations/gsapSetup.js";
+import { useReducedMotion } from "@/animations/useDeviceCapabilities.js";
+import { ScrollProgress } from "@/components/motion/ScrollProgress.jsx";
+import { CustomCursor } from "@/components/motion/CustomCursor.jsx";
 
 const HIDE_CHATBOT_PATHS = new Set(["/login", "/signup", "/admin"]);
 
+/**
+ * Freezes the outgoing React Router v7 outlet element for the lifetime of its
+ * keyed wrapper so AnimatePresence exit transitions animate the departing route
+ * instead of snapping immediately to the incoming route.
+ */
+function FrozenOutletContent() {
+  const outlet = useOutlet();
+  const [frozenOutlet] = useState(outlet);
+  return frozenOutlet;
+}
+
+function FrozenOutlet({ routeKey, locationKey, navigationType }) {
+  const lenis = useLenis();
+  const reducedMotion = useReducedMotion();
+  const lenisRef = useRef(lenis);
+  const navigationTypeRef = useRef(navigationType);
+  const scrollPositionsRef = useRef(new Map());
+  const prevLocationKeyRef = useRef(locationKey);
+  const prevRouteKeyRef = useRef(routeKey);
+  const pendingRestoreYRef = useRef(null);
+
+  useEffect(() => {
+    lenisRef.current = lenis;
+  }, [lenis]);
+
+  useEffect(() => {
+    navigationTypeRef.current = navigationType;
+  }, [navigationType]);
+
+  // Save departing scroll position before exit/scroll reset and queue POP restoration.
+  useLayoutEffect(() => {
+    const prevKey = prevLocationKeyRef.current;
+    const prevRouteKey = prevRouteKeyRef.current;
+    if (prevKey === locationKey) return;
+
+    scrollPositionsRef.current.set(prevKey, window.scrollY);
+    prevLocationKeyRef.current = locationKey;
+    prevRouteKeyRef.current = routeKey;
+
+    if (navigationType === "POP") {
+      const savedY = scrollPositionsRef.current.get(locationKey);
+      if (typeof savedY === "number") {
+        if (routeKey === prevRouteKey) {
+          pendingRestoreYRef.current = null;
+          if (lenisRef.current) {
+            lenisRef.current.scrollTo(savedY, { immediate: true });
+          } else {
+            window.scrollTo({ top: savedY, behavior: "instant" });
+          }
+        } else {
+          pendingRestoreYRef.current = savedY;
+        }
+      } else {
+        pendingRestoreYRef.current = null;
+      }
+    } else {
+      pendingRestoreYRef.current = null;
+    }
+  }, [locationKey, routeKey, navigationType]);
+
+  const handleExitComplete = () => {
+    if (navigationTypeRef.current === "POP") {
+      return;
+    }
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(0, { immediate: true });
+    } else {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  };
+
+  const handleAnimationComplete = (definition) => {
+    if (definition === "enter") {
+      if (pendingRestoreYRef.current !== null) {
+        const targetY = pendingRestoreYRef.current;
+        pendingRestoreYRef.current = null;
+        if (lenisRef.current) {
+          lenisRef.current.scrollTo(targetY, { immediate: true });
+        } else {
+          window.scrollTo({ top: targetY, behavior: "instant" });
+        }
+      }
+      window.requestAnimationFrame(() => {
+        ScrollTrigger.refresh();
+      });
+    }
+  };
+
+  const variants = reducedMotion
+    ? {
+        initial: { opacity: 0 },
+        enter: { opacity: 1, transition: { duration: 0.1 } },
+        exit: { opacity: 0, transition: { duration: 0.06 } },
+      }
+    : {
+        initial: { opacity: 0, y: 6 },
+        enter: {
+          opacity: 1,
+          y: 0,
+          transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+        },
+        exit: {
+          opacity: 0,
+          transition: { duration: 0.1, ease: "easeIn" },
+        },
+      };
+
+  return (
+    <AnimatePresence
+      mode="wait"
+      initial={false}
+      onExitComplete={handleExitComplete}
+    >
+      <motion.div
+        key={routeKey}
+        variants={variants}
+        initial="initial"
+        animate="enter"
+        exit="exit"
+        onAnimationComplete={handleAnimationComplete}
+      >
+        <FrozenOutletContent />
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
 export function Layout() {
-  const { pathname } = useLocation();
-  const normalized = pathname.replace(/\/+$/, "") || "/";
+  const { pathname, key: locationKey } = useLocation();
+  const navigationType = useNavigationType();
+  const normalized = pathname.toLowerCase().replace(/\/+$/, "") || "/";
   const showChatbot = !HIDE_CHATBOT_PATHS.has(normalized);
   const isAuthPage = normalized === "/login" || normalized === "/signup";
 
   return (
-    <div className="flex min-h-screen flex-col">
-      {!isAuthPage && <AnnouncementBar />}
-      <Navbar />
-      <main className="mx-auto w-full max-w-[1288px] flex-1 px-4 pb-24 pt-6 sm:px-6 sm:pb-20 sm:pt-8">
-        <Outlet />
-      </main>
-      <Footer />
-      {showChatbot && <ChatbotWidget />}
-    </div>
+    <LenisProvider>
+      <div className="flex min-h-screen flex-col overflow-x-clip">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:border-[1.5px] focus:border-[var(--text)] focus:bg-[var(--lilac)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[#23231f] focus:shadow-[4px_4px_0_var(--text)]"
+        >
+          Skip to main content
+        </a>
+        <div className="bg-editorial-grain" aria-hidden="true" />
+        <div className="relative flex flex-1 flex-col">
+          {!isAuthPage && <AnnouncementBar />}
+          <Navbar />
+          <ScrollProgress />
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-[1288px] flex-1 overflow-x-clip px-4 pb-24 pt-4 focus:outline-none sm:px-6 sm:pb-20 sm:pt-8"
+          >
+            <FrozenOutlet
+              routeKey={normalized}
+              locationKey={locationKey}
+              navigationType={navigationType}
+            />
+          </main>
+          <Footer />
+        </div>
+        {showChatbot && <ChatbotWidget />}
+        <CustomCursor />
+      </div>
+    </LenisProvider>
   );
 }

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ReceiptText, ArrowUpRight } from "lucide-react";
 import { apiRequest } from "../lib/api.js";
 import { buildLoginUrl, formatPrice } from "../lib/utils.js";
 import { EmptyState } from "../components/EmptyState.jsx";
+import { Reveal } from "@/components/motion/Reveal.jsx";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,15 @@ export function OrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [details, setDetails] = useState({});
+  const detailControllersRef = useRef(new Map());
+
+  useEffect(() => {
+    const controllers = detailControllersRef.current;
+    return () => {
+      controllers.forEach((controller) => controller.abort());
+      controllers.clear();
+    };
+  }, []);
 
   useEffect(() => {
     document.title = "Your Orders — buyKaro.";
@@ -38,10 +48,10 @@ export function OrdersPage() {
       return;
     }
 
-    let active = true;
+    const controller = new AbortController();
     setLoading(true);
-    apiRequest("/orders").then((res) => {
-      if (!active) return;
+    apiRequest("/orders", { signal: controller.signal }).then((res) => {
+      if (controller.signal.aborted || res.aborted) return;
       setLoading(false);
       if (res.status === 401) {
         navigate(buildLoginUrl("/orders"), { replace: true });
@@ -55,14 +65,25 @@ export function OrdersPage() {
     });
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [user, authLoading, navigate, showToast]);
 
   const loadOrderDetail = async (orderId) => {
+    const prevController = detailControllersRef.current.get(orderId);
+    if (prevController) prevController.abort();
+    const controller = new AbortController();
+    detailControllersRef.current.set(orderId, controller);
+
     setDetails((prev) => ({ ...prev, [orderId]: { loading: true } }));
-    const res = await apiRequest(`/orders/${encodeURIComponent(orderId)}`);
-    if (res.status === 401) return navigate(buildLoginUrl("/orders"));
+    const res = await apiRequest(`/orders/${encodeURIComponent(orderId)}`, {
+      signal: controller.signal,
+    });
+    if (detailControllersRef.current.get(orderId) === controller) {
+      detailControllersRef.current.delete(orderId);
+    }
+    if (controller.signal.aborted || res.aborted) return;
+    if (res.status === 401) return navigate(buildLoginUrl("/orders"), { replace: true });
     if (!res.ok) {
       setDetails((prev) => ({
         ...prev,
@@ -113,75 +134,82 @@ export function OrdersPage() {
         />
       ) : (
         <div className="space-y-4">
-          {orders.map((order) => {
+          {orders.map((order, index) => {
             const meta = STATUS_META[order.status] || STATUS_META.pending;
             const detail = details[order.id];
 
             return (
-              <Card key={order.id} className="p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <h3 className="text-base font-semibold leading-none text-foreground">
-                      Order #{Number(order.id)}
-                    </h3>
-                    <Badge variant={meta.variant}>{meta.label}</Badge>
+              <Reveal key={order.id} delay={Math.min(index * 0.04, 0.16)} duration={0.35} y={20}>
+                <Card className="p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <h3 className="text-base font-semibold leading-none text-foreground">
+                        Order #{Number(order.id)}
+                      </h3>
+                      <Badge variant={meta.variant}>{meta.label}</Badge>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="pill"
+                      disabled={detail?.loading}
+                      aria-label={
+                        detail?.loading
+                          ? `Loading details for order #${Number(order.id)}`
+                          : `View order details for order #${Number(order.id)}`
+                      }
+                      onClick={() => loadOrderDetail(order.id)}
+                      className="h-8 px-3.5 [&_svg]:size-3.5"
+                    >
+                      <span>{detail?.loading ? "Loading..." : "View order details"}</span>
+                      {!detail?.loading && <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                    </Button>
                   </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="pill"
-                    disabled={detail?.loading}
-                    onClick={() => loadOrderDetail(order.id)}
-                    className="h-8 px-3.5 [&_svg]:size-3.5"
-                  >
-                    <span>{detail?.loading ? "Loading..." : "View order details"}</span>
-                    {!detail?.loading && <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />}
-                  </Button>
-                </div>
 
-                {detail?.text && (
-                  <p aria-live="polite" className="mt-2.5 text-xs text-muted-foreground">
-                    {detail.text}
-                  </p>
-                )}
-                {detail?.error && (
-                  <p aria-live="polite" className="mt-2.5 text-xs text-[var(--danger-text)]">
-                    {detail.error}
-                  </p>
-                )}
-
-                <p className="mt-3 text-sm font-medium text-foreground">
-                  Total: ₹{formatPrice(order.total)}
-                </p>
-
-                {order.razorpayPaymentId && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Payment ID: <code className="rounded bg-secondary px-1.5 py-0.5">{order.razorpayPaymentId}</code>
-                  </p>
-                )}
-                {order.refundId && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Refund ID: <code className="rounded bg-secondary px-1.5 py-0.5">{order.refundId}</code>
-                  </p>
-                )}
-                {(order.status === "failed" || order.status === "expired" || order.status === "refunded") &&
-                  order.failureReason && (
-                    <p className="mt-1 text-xs text-[var(--danger-text)]">{order.failureReason}</p>
+                  {detail?.text && (
+                    <p aria-live="polite" className="mt-2.5 text-xs text-muted-foreground">
+                      {detail.text}
+                    </p>
+                  )}
+                  {detail?.error && (
+                    <p aria-live="polite" className="mt-2.5 text-xs text-[var(--danger-text)]">
+                      {detail.error}
+                    </p>
                   )}
 
-                <ul className="mt-4 divide-y divide-[var(--border-soft)] border-t border-[var(--border-soft)] pt-2 text-sm text-muted-foreground">
-                  {order.items.map((item, idx) => (
-                    <li key={`${item.id}-${idx}`} className="flex justify-between py-2">
-                      <span>
-                        {item.name} × {Number(item.quantity)}
-                      </span>
-                      <span className="text-foreground">
-                        ₹{formatPrice(item.price * item.quantity)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </Card>
+                  <p className="mt-3 text-sm font-medium text-foreground">
+                    Total: ₹{formatPrice(order.total)}
+                  </p>
+
+                  {order.razorpayPaymentId && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Payment ID: <code className="rounded bg-secondary px-1.5 py-0.5">{order.razorpayPaymentId}</code>
+                    </p>
+                  )}
+                  {order.refundId && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Refund ID: <code className="rounded bg-secondary px-1.5 py-0.5">{order.refundId}</code>
+                    </p>
+                  )}
+                  {(order.status === "failed" || order.status === "expired" || order.status === "refunded") &&
+                    order.failureReason && (
+                      <p className="mt-1 text-xs text-[var(--danger-text)]">{order.failureReason}</p>
+                    )}
+
+                  <ul className="mt-4 divide-y divide-[var(--border-soft)] border-t border-[var(--border-soft)] pt-2 text-sm text-muted-foreground">
+                    {order.items.map((item, idx) => (
+                      <li key={`${item.id}-${idx}`} className="flex justify-between py-2">
+                        <span>
+                          {item.name} × {Number(item.quantity)}
+                        </span>
+                        <span className="text-foreground">
+                          ₹{formatPrice(item.price * item.quantity)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              </Reveal>
             );
           })}
         </div>

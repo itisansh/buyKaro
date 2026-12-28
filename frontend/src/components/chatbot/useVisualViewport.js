@@ -16,7 +16,21 @@ export function useVisualViewport() {
   const [viewport, setViewport] = useState(readViewport);
 
   useEffect(() => {
-    const sync = () => setViewport(readViewport());
+    let rafId = 0;
+    const sync = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const next = readViewport();
+        setViewport((prev) =>
+          prev.height === next.height &&
+          prev.offsetTop === next.offsetTop &&
+          prev.isDesktop === next.isDesktop
+            ? prev
+            : next,
+        );
+      });
+    };
     const vv = window.visualViewport;
     if (vv) {
       vv.addEventListener("resize", sync);
@@ -24,6 +38,10 @@ export function useVisualViewport() {
     }
     window.addEventListener("resize", sync);
     return () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       if (vv) {
         vv.removeEventListener("resize", sync);
         vv.removeEventListener("scroll", sync);

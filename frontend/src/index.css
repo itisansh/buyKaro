@@ -35,7 +35,7 @@
   --surface-hover: #e8e5d8;
   --text: #23231f;
   --text-muted: #69695e;
-  --text-faint: #77776b;
+  --text-faint: #66665a;
   --ink: #292923;
   --lilac: #eacbf9;
   --lilac-hover: #dfb4f3;
@@ -84,6 +84,23 @@
     color: var(--text);
   }
 
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+
+  .lenis.lenis-smooth {
+    scroll-behavior: auto !important;
+  }
+
+  .lenis.lenis-smooth [data-lenis-prevent] {
+    overscroll-behavior: contain;
+  }
+
+  .lenis.lenis-stopped {
+    overflow: hidden;
+  }
+
   body {
     min-height: 100vh;
     background-color: var(--bg);
@@ -112,17 +129,6 @@
   button:not(:disabled),
   a {
     cursor: pointer;
-  }
-}
-
-@keyframes chatbot-panel-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
@@ -172,10 +178,6 @@
   }
 }
 
-.chatbot-panel-animate {
-  animation: chatbot-panel-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
 .chatbot-fab-ring {
   animation: chatbot-ring-pulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
@@ -192,6 +194,110 @@
   animation: chatbot-orbit 6s linear infinite;
 }
 
+@layer components {
+  .neo-shadow {
+    box-shadow: 4px 4px 0 var(--lilac);
+  }
+
+  .neo-shadow-ink {
+    box-shadow: 4px 4px 0 var(--text);
+  }
+
+  .neo-shadow-hover {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .neo-shadow-hover:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 8px 8px 0 var(--lilac);
+  }
+
+  .neo-shadow-hover:active {
+    transform: scale(0.96);
+    box-shadow: 2px 2px 0 var(--lilac);
+  }
+
+  .bk-marquee-track {
+    display: flex;
+    flex-wrap: nowrap;
+    width: max-content;
+  }
+}
+
+/* Phase 3 View Transitions circular dark-mode reveal reset */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+html[data-theme-transitioning="true"] body,
+html[data-theme-transitioning="true"] * {
+  transition: none !important;
+}
+
+/*
+ * Canonical z-index layers:
+ *   z-0      : .bg-editorial-grain / HeroCanvas (z-[5] inside Hero)
+ *   z-10     : standard content / stickers
+ *   z-30     : sticky Navbar / ScrollProgress
+ *   z-40     : PDP mobile sticky buy bar / Back-to-Top
+ *   z-50     : Radix Popover/Select & open Navbar mobile drawer
+ *   z-[60]   : Chatbot panel & FAB
+ *   z-[65]   : Chatbot SelectContent
+ *   z-[70]   : ToastContext
+ *   z-[80]   : FlyToCart
+ *   z-[90]   : CustomCursor
+ *   z-[100]  : skip-link
+ *   z-[9999] : View Transition root
+ */
+
+/* Lightweight static editorial dot/noise grain (no feTurbulence filter, no mix-blend-mode) */
+.bg-editorial-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'%3E%3Cg fill='%2323231f'%3E%3Crect x='7' y='11' width='1' height='1'/%3E%3Crect x='23' y='5' width='1' height='1'/%3E%3Crect x='41' y='19' width='1.5' height='1.5'/%3E%3Crect x='63' y='9' width='1' height='1'/%3E%3Crect x='89' y='15' width='1' height='1'/%3E%3Crect x='113' y='7' width='1' height='1'/%3E%3Crect x='15' y='37' width='1' height='1'/%3E%3Crect x='51' y='33' width='1' height='1'/%3E%3Crect x='77' y='41' width='1.5' height='1.5'/%3E%3Crect x='101' y='29' width='1' height='1'/%3E%3Crect x='121' y='45' width='1' height='1'/%3E%3Crect x='3' y='61' width='1' height='1'/%3E%3Crect x='31' y='55' width='1.5' height='1.5'/%3E%3Crect x='59' y='67' width='1' height='1'/%3E%3Crect x='85' y='57' width='1' height='1'/%3E%3Crect x='109' y='63' width='1' height='1'/%3E%3Crect x='19' y='85' width='1' height='1'/%3E%3Crect x='45' y='79' width='1' height='1'/%3E%3Crect x='71' y='91' width='1' height='1'/%3E%3Crect x='95' y='83' width='1.5' height='1.5'/%3E%3Crect x='117' y='95' width='1' height='1'/%3E%3Crect x='11' y='111' width='1.5' height='1.5'/%3E%3Crect x='37' y='105' width='1' height='1'/%3E%3Crect x='67' y='117' width='1' height='1'/%3E%3Crect x='91' y='109' width='1' height='1'/%3E%3Crect x='119' y='121' width='1' height='1'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 128px 128px;
+}
+
+[data-theme="dark"] .bg-editorial-grain {
+  filter: invert(1);
+}
+
+/* Mobile PDP sticky buy bar & Navbar drawer offsets */
+@media (max-width: 767px) {
+  .bk-fab-slot {
+    transition: transform 0.2s ease, bottom 0.22s ease, opacity 0.22s ease;
+  }
+
+  html[data-sticky-buy-bar="true"] .bk-fab-slot {
+    bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  }
+
+  html[data-nav-menu-open="true"] .bk-fab-slot {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* Dock toasts bottom-left on sm+ when the right-side chatbot popup is open */
+@media (min-width: 640px) {
+  html[data-chatbot-open="true"] .bk-toast-slot {
+    left: 1.25rem;
+    translate: none;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -199,7 +305,17 @@
   body {
     transition: none;
   }
-  .chatbot-panel-animate,
+  .neo-shadow-hover,
+  .neo-shadow-hover:hover,
+  .neo-shadow-hover:active {
+    transition: none;
+    transform: none;
+  }
+  .bk-fab-slot {
+    transition: none;
+  }
+  .animate-spin,
+  .animate-pulse,
   .chatbot-fab-ring,
   .chatbot-fab-icon,
   .chatbot-fab-spark,
