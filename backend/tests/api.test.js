@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 
 import { createApp } from "../src/app.js";
 import { connectDB, disconnectDB } from "../src/db/db.js";
-import { DEFAULT_PRODUCTS } from "../src/db/seed.js";
+import { DEFAULT_PRODUCTS, seedDatabase } from "../src/db/seed.js";
 import User from "../src/models/user.model.js";
 import Product from "../src/models/product.model.js";
 import Order from "../src/models/order.model.js";
@@ -238,6 +238,7 @@ test(
   { skip: !process.env.TEST_MONGO_URI && "TEST_MONGO_URI not set" },
   async () => {
   const mongoUri = await connectDB(process.env.TEST_MONGO_URI);
+  await seedDatabase({ seedProducts: true, seedDemoUsers: true });
   const app = createApp({ sessionSecret: "test-secret" });
   const server = app.listen(0);
   const { port } = server.address();
@@ -292,9 +293,9 @@ test(
     assert.equal(me.cart, undefined);
 
     // Signup ignores client-supplied role and blocks duplicates
-    await fresh("/auth/signup", "POST", { email: "SHOPPER2@example.com", password: "secret", role: "admin" }, 201);
-    await fresh("/auth/signup", "POST", { email: "shopper2@example.com", password: "secret" }, 409);
-    await fresh("/auth/login", "POST", { email: "shopper2@example.com", password: "secret" });
+    await fresh("/auth/signup", "POST", { email: "SHOPPER2@example.com", password: "secret123", role: "admin" }, 201);
+    await fresh("/auth/signup", "POST", { email: "shopper2@example.com", password: "secret123" }, 409);
+    await fresh("/auth/login", "POST", { email: "shopper2@example.com", password: "secret123" });
     assert.equal((await fresh("/auth/me")).userWithoutPassword.role, "user");
     await fresh("/admin/products", "GET", undefined, 403);
 

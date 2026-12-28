@@ -1,6 +1,7 @@
 import bcrypt from "bcrypt";
 import User from "../models/user.model.js";
 import Product from "../models/product.model.js";
+import Order from "../models/order.model.js";
 import { ensureCounterAtLeast } from "../models/counter.model.js";
 
 const DEFAULT_PRODUCTS = [
@@ -211,33 +212,39 @@ const DEMO_USERS = [
   { id: 2, email: "user@buykaro.demo", password: "user123", role: "user" },
 ];
 
-async function seedDatabase() {
-  if ((await Product.countDocuments()) === 0) {
+async function seedDatabase({
+  seedProducts = true,
+  seedDemoUsers = process.env.NODE_ENV !== "production" || process.env.SEED_DEMO_USERS === "true",
+} = {}) {
+  if (seedProducts && (await Product.countDocuments()) === 0) {
     await Product.insertMany(DEFAULT_PRODUCTS);
   }
 
-  for (const demo of DEMO_USERS) {
-    const exists = await User.exists({ email: demo.email });
-    if (exists) continue;
+  if (seedDemoUsers) {
+    for (const demo of DEMO_USERS) {
+      const exists = await User.exists({ email: demo.email });
+      if (exists) continue;
 
-    const hashedPassword = await bcrypt.hash(demo.password, 10);
-    await User.create({
-      id: demo.id,
-      email: demo.email,
-      password: hashedPassword,
-      role: demo.role,
-      cart: [],
-    });
+      const hashedPassword = await bcrypt.hash(demo.password, 10);
+      await User.create({
+        id: demo.id,
+        email: demo.email,
+        password: hashedPassword,
+        role: demo.role,
+        cart: [],
+      });
+    }
   }
 
-  const highestProduct = await Product.findOne().sort({ id: -1 }).select("id").lean();
-  const highestUser = await User.findOne().sort({ id: -1 }).select("id").lean();
+  const [highestProduct, highestUser, highestOrder] = await Promise.all([
+    Product.findOne().sort({ id: -1 }).select("id").lean(),
+    User.findOne().sort({ id: -1 }).select("id").lean(),
+    Order.findOne().sort({ id: -1 }).select("id").lean(),
+  ]);
 
-  const maxProductId = Math.max(20, highestProduct?.id ?? 0);
-  const maxUserId = Math.max(2, highestUser?.id ?? 0);
-
-  await ensureCounterAtLeast("product", maxProductId);
-  await ensureCounterAtLeast("user", maxUserId);
+  await ensureCounterAtLeast("product", highestProduct?.id ?? 0);
+  await ensureCounterAtLeast("user", highestUser?.id ?? 0);
+  await ensureCounterAtLeast("order", highestOrder?.id ?? 0);
 }
 
 export { DEFAULT_PRODUCTS, seedDatabase };

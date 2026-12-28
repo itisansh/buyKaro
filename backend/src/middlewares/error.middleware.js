@@ -1,12 +1,4 @@
-function getSessionCookieOptions() {
-  return {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    maxAge: 24 * 60 * 60 * 1000,
-    path: "/",
-  };
-}
+import { getSessionCookieOptions } from "../config/env.js";
 
 function notFoundHandler(req, res) {
   res.status(404).json({ ok: false, message: "Route not found" });

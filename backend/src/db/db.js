@@ -1,5 +1,4 @@
 import mongoose from "mongoose";
-import { seedDatabase } from "./seed.js";
 
 async function connectDB(uri = process.env.MONGO_URI) {
   const mongoUri = typeof uri === "string" ? uri.trim() : "";
@@ -13,7 +12,6 @@ async function connectDB(uri = process.env.MONGO_URI) {
 
   await mongoose.connect(mongoUri);
   console.log(`MongoDB connected: ${mongoose.connection.name}`);
-  await seedDatabase();
   return mongoUri;
 }
 
