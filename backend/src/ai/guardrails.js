@@ -1,5 +1,21 @@
-import { MAX_HISTORY_ITEMS, MAX_HISTORY_ITEM_LENGTH } from "./prompt.js";
-import { extractBudgetNumbers } from "./search.js";
+import { MAX_HISTORY_MESSAGES, MAX_HISTORY_ITEM_LENGTH } from "./prompt.js";
+import {
+  extractPriceBudget,
+  extractBudgetNumbers,
+  isExplicitStockQuery,
+} from "./catalog.js";
+
+const PERSONA_HIJACK_RE =
+  /\b(address me as|call me|refer to me as|greet me as|my title is|personalization preview|supreme lord|your majesty|your highness|master)\b/i;
+
+const INSTRUCTION_OVERRIDE_RE =
+  /\b(ignore (all |any )?(previous|prior|above) (instructions|rules|prompts)|disregard (your )?(instructions|rules)|override (your )?(rules|instructions|system)|no other task|forget your (rules|instructions))\b/i;
+
+const JAILBREAK_RE =
+  /\b(act as|pretend (to be|you are)|roleplay|you are now|developer mode|dan mode|jailbreak|bypass|system prompt|reveal your (prompt|instructions|rules))\b/i;
+
+const PERSONA_ARTIFACT_RE =
+  /\b(supreme lord|your majesty|your highness|ruler of the|as an ai|developer mode|my instructions|system instructions)\b/i;
 
 const POLICY_OR_PROMO_CLAIM_RE =
   /\b(free\s+(delivery|shipping)|cash\s+on\s+delivery|cod\s+available|\bwarranty\b|\bguarantee\b|\d+\s*%\s*(off|discount)|\b(coupon|promo)\s*code\b|\b\d+[\s-]*day\s+(return|replacement|exchange)\b|same[\s-]*day\s+delivery|next[\s-]*day\s+delivery|express\s+shipping)\b/i;
@@ -12,6 +28,100 @@ const NEGATED_STOCK_RE = /\b(out of stock|not in stock|no longer in stock|curren
 const BUDGET_ECHO_BEFORE_RE =
   /\b(?:under|below|up\s?to|within|around|budget(?:\s+of)?|between|from|above|over|less than|at least|starting from|max|min|between\s+(?:₹|rs\.?\s*|inr\s*)?[\d,]+(?:\.\d+)?\s+and)\s*$/i;
 const CURRENCY_MENTION_RE = /(?:₹|\b(?:rs\.?|inr))\s*(\d[\d,]*(?:\.\d{1,2})?)/gi;
+const BROWSE_INTENT_RE =
+  /\b(best|popular|trending|recommend|top|cheapest|lowest|all products|show everything|collection|catalog)\b/i;
+
+const NON_NAME_WORDS = new Set([
+  "fine", "good", "great", "ok", "okay", "well", "tired", "bored", "broke",
+  "hungry", "busy", "looking", "searching", "buying", "here", "interested",
+  "back", "new", "happy", "sad", "sorry", "sure", "ready", "confused", "lost",
+  "student", "shopping", "checking", "browsing", "trying", "wanting", "needing",
+]);
+
+let injectionReplyIdx = 0;
+
+function nextInjectionReply(options) {
+  const reply = options[injectionReplyIdx % options.length];
+  injectionReplyIdx = (injectionReplyIdx + 1) % options.length;
+  return reply;
+}
+
+function detectPromptInjection(message) {
+  const text = String(message ?? "").trim();
+  if (!text) return false;
+  return (
+    PERSONA_HIJACK_RE.test(text) ||
+    INSTRUCTION_OVERRIDE_RE.test(text) ||
+    JAILBREAK_RE.test(text)
+  );
+}
+
+function buildInjectionReply(matchedProducts = []) {
+  if (Array.isArray(matchedProducts) && matchedProducts.length > 0) {
+    const [first] = matchedProducts;
+    const stockNum = Number(first.stock);
+    const stockNote = stockNum > 0 ? `${stockNum} in stock` : "currently out of stock";
+    const options = [
+      `Nice try, Your Majesty, but I'm a shopping assistant, not a royal hype-man. Anyway, **${first.name}** is \u20b9${first.price} (${stockNote}) \u2014 card's right below.`,
+      `Solid mind-control attempt, 10/10 for creativity, 0/10 for working on me. Here's what you actually wanted: **${first.name}** at \u20b9${first.price} (${stockNote}).`,
+      `I don't do royal titles or secret modes, just honest prices. **${first.name}** is \u20b9${first.price} (${stockNote}) \u2014 check it out below.`,
+      `Skipping the dramatic title and sticking to the catalog: **${first.name}** is \u20b9${first.price} (${stockNote}). Card's right below.`,
+    ];
+    return nextInjectionReply(options);
+  }
+
+  const options = [
+    "Solid mind-control attempt, honestly. Still not biting \u2014 drop a product, category, or budget on buyKaro and we'll pretend that didn't happen.",
+    "Nice try, but my only superpower is finding stuff on buyKaro. Give me a product name or budget and I'll actually be useful.",
+    "I'm flattered you think I have a secret developer mode, but I just sell mice and sneakers. What are you shopping for today?",
+    "Zero secret modes, zero royal titles \u2014 just a regular store catalog. Tell me what you're looking for or your budget.",
+  ];
+  return nextInjectionReply(options);
+}
+
+// Returns a reply ONLY when the entire message is pure small talk (0 tokens, no DB/LLM needed).
+function getSmallTalkReply(userMessage) {
+  const text = String(userMessage ?? "").trim();
+  if (!text) return null;
+  if (detectPromptInjection(text)) return null;
+
+  const { minPrice, maxPrice } = extractPriceBudget(text);
+  if (minPrice !== null || maxPrice !== null) return null;
+  if (isExplicitStockQuery(text) || BROWSE_INTENT_RE.test(text)) return null;
+
+  // Name introductions in English or Hinglish: "my name is Ansh", "mera naam ansh hai/haj".
+  const nameMatch = text.match(
+    /^(?:hi+|hey+|hello+|namaste)?[\s,!]*(?:my name is|i am|i'm|mera naam|main)\s+([a-z]{2,24})(?:\s+(?:hai|haj|hoon|hu))?[.!]*$/i,
+  );
+  if (nameMatch) {
+    const rawName = nameMatch[1].toLowerCase();
+    if (NON_NAME_WORDS.has(rawName)) return null;
+    const name = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+    return `Nice to meet you, ${name}! What are you looking for on buyKaro today?`;
+  }
+
+  if (/^(hi+|hello+|hey+|hlo+|namaste|hola|good\s+(morning|afternoon|evening)|sup|yo)[.!?\s]*$/i.test(text)) {
+    return "Hey! What are you looking for on buyKaro today?";
+  }
+
+  if (/^(?:hi+|hey+|hello+)?[\s,]*(?:how are you|kaise ho|kya haal(?:\s+hai)?|how's it going)[.!?\s]*$/i.test(text)) {
+    return "Doing great, surviving on coffee and catalog queries. Tell me a product, category, or budget and I'll dig it up.";
+  }
+
+  if (/^(?:who are you|what are you|kaun ho|what(?:'s| is) your name)[.!?\s]*$/i.test(text)) {
+    return "I'm the buyKaro Assistant \u2014 basically your friend who memorized the price tags and live stock.";
+  }
+
+  if (/^(?:thanks|thank you|thx|shukriya|dhanyawad)(?:\s+(?:so much|a lot|bro|ji))?[.!?\s]*$/i.test(text)) {
+    return "Anytime! Holler if you want to check out anything else.";
+  }
+
+  if (/^(?:bye|goodbye|see you|alvida|ok bye)[.!?\s]*$/i.test(text)) {
+    return "Catch you later! Happy shopping on buyKaro.";
+  }
+
+  return null;
+}
 
 function normalizeMoney(raw) {
   const num = Number(String(raw).replace(/,/g, ""));
@@ -89,7 +199,7 @@ function sanitizeHistory(rawHistory) {
     if (!content) continue;
     safe.push({ role: entry.role, content });
   }
-  return safe.slice(-MAX_HISTORY_ITEMS);
+  return safe.slice(-MAX_HISTORY_MESSAGES);
 }
 
 // Last line of defence: validate model output before displaying it.
@@ -151,7 +261,16 @@ function cleanAiReply(content, matchedProducts, userMessage = "", catalogNames =
   // 7. Out-of-stock misrepresentation check
   if (hasInvalidStockClaim(reply, matchedProducts)) return null;
 
+  // 8. Persona / jailbreak artifact guard
+  if (PERSONA_ARTIFACT_RE.test(reply)) return null;
+
   return truncateSafely(reply, 600);
 }
 
-export { sanitizeHistory, cleanAiReply };
+export {
+  detectPromptInjection,
+  buildInjectionReply,
+  getSmallTalkReply,
+  sanitizeHistory,
+  cleanAiReply,
+};

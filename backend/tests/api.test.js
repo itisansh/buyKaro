@@ -11,14 +11,9 @@ import Order from "../src/models/order.model.js";
 import Counter from "../src/models/counter.model.js";
 import { verifyRazorpaySignature } from "../src/services/razorpay.service.js";
 import { computeOrderSnapshot, roundCurrency } from "../src/services/order.service.js";
-import {
-  SYSTEM_PROMPT,
-  sanitizeHistory,
-  extractPriceBudget,
-  normalizeToken,
-  tokenizeQuery,
-  cleanAiReply,
-} from "../src/ai/index.js";
+import { SYSTEM_PROMPT } from "../src/ai/prompt.js";
+import { extractPriceBudget, normalizeToken, tokenizeQuery } from "../src/ai/catalog.js";
+import { sanitizeHistory, cleanAiReply } from "../src/ai/guardrails.js";
 
 test("mongoose models validate required fields, enums, and defaults", async () => {
   // User model
@@ -96,13 +91,13 @@ test("razorpay signature verification and order snapshot calculations", () => {
 
 test("chatbot prompt, history sanitization, budget parsing, token normalization, and rate limit", () => {
   assert.match(SYSTEM_PROMPT, /buyKaro/i);
-  assert.match(SYSTEM_PROMPT, /CAN help with/i);
-  assert.match(SYSTEM_PROMPT, /CANNOT help with/i);
-  assert.match(SYSTEM_PROMPT, /only/i);
-  assert.match(SYSTEM_PROMPT, /GROUNDING RULES/);
-  assert.match(SYSTEM_PROMPT, /REPLY FORMAT \(fixed\)/);
+  assert.match(SYSTEM_PROMPT, /NON-NEGOTIABLE SECURITY RULES/);
+  assert.match(SYSTEM_PROMPT, /SHOPPING & GROUNDING RULES/);
+  assert.match(SYSTEM_PROMPT, /STYLE/);
   assert.match(SYSTEM_PROMPT, /EXAMPLES/);
-  assert.match(SYSTEM_PROMPT, /never the full catalog/);
+  assert.match(SYSTEM_PROMPT, /<user_message>/);
+  assert.match(SYSTEM_PROMPT, /<matched_products>/);
+  assert.match(SYSTEM_PROMPT, /only/i);
 
   // Guardrail: empty-store hallucinations and history-copied products are
   // rejected so the deterministic fallback reply is used instead.

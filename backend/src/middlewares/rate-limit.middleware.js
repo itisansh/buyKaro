@@ -1,9 +1,4 @@
-import mongoose from "mongoose";
-import { consumePersistentQuota } from "../models/rate-limit.model.js";
-import { getChatDailyCap } from "../config/env.js";
-
 const MAX_BUCKETS = 5000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function createRateLimiter({
   windowMs,
@@ -96,39 +91,7 @@ const chatBurstLimiter = createRateLimiter({
   message: "Too many messages. Please wait a moment and try again.",
 });
 
-let memDailyKey = "";
-let memDailyCount = 0;
-
-function todayUtcKey() {
-  return `chat:daily:${new Date().toISOString().slice(0, 10)}`;
-}
-
-async function chatDailyQuotaLimiter(req, res, next) {
-  const cap = getChatDailyCap();
-  const key = todayUtcKey();
-  let allowed = true;
-
-  if (mongoose.connection.readyState === 1) {
-    allowed = await consumePersistentQuota(key, cap, DAY_MS * 2);
-  } else {
-    if (memDailyKey !== key) {
-      memDailyKey = key;
-      memDailyCount = 0;
-    }
-    memDailyCount += 1;
-    allowed = memDailyCount <= cap;
-  }
-
-  if (!allowed) {
-    return res.status(429).json({
-      ok: false,
-      message: "Daily assistant limit reached. Please try again tomorrow or browse products directly.",
-    });
-  }
-  return next();
-}
-
-const chatRateLimiter = [chatBurstLimiter, chatDailyQuotaLimiter];
+const chatRateLimiter = [chatBurstLimiter];
 
 export {
   createRateLimiter,

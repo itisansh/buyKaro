@@ -1,25 +1,5 @@
-import { Product } from "../models/product.model.js";
-import {
-  sanitizeHistory,
-  getSmallTalkReply,
-  findRelevantProducts,
-  buildFallbackReply,
-  getAvailableProviders,
-  askAI,
-} from "../ai/index.js";
-
-const CATALOG_NAMES_TTL_MS = 60 * 1000;
-let cachedCatalogNames = [];
-let cachedCatalogNamesExpiresAt = 0;
-
-async function getCatalogNames() {
-  const now = Date.now();
-  if (now < cachedCatalogNamesExpiresAt) return cachedCatalogNames;
-  const names = await Product.distinct("name");
-  cachedCatalogNames = Array.isArray(names) ? names.filter((n) => typeof n === "string") : [];
-  cachedCatalogNamesExpiresAt = now + CATALOG_NAMES_TTL_MS;
-  return cachedCatalogNames;
-}
+import { getAvailableProviders } from "../ai/llm.js";
+import { generateChatReply } from "../ai/service.js";
 
 function handleGetModels(_req, res) {
   res.set("Cache-Control", "no-store");
@@ -31,40 +11,21 @@ function handleGetModels(_req, res) {
 }
 
 async function handleChat(req, res) {
-  const { message, history, provider } = req.validated.body;
+  const { message, provider } = req.validated.body;
+  const result = await generateChatReply({
+    message,
+    session: req.session,
+    provider,
+  });
 
-  // Skip DB and LLM calls entirely for pure small talk (0 tokens).
-  const smallTalkReply = getSmallTalkReply(message);
-  if (smallTalkReply) {
-    return res.json({
-      ok: true,
-      reply: smallTalkReply,
-      products: [],
-      source: "fallback",
-      provider: "fallback",
-      requestedProvider: provider,
+  if (result.quotaExceeded) {
+    return res.status(429).json({
+      ok: false,
+      message: "Daily assistant limit reached. Please try again tomorrow or browse products directly.",
     });
   }
 
-  const safeHistory = sanitizeHistory(history);
-  const [matchedProducts, catalogNames] = await Promise.all([
-    findRelevantProducts(message),
-    getCatalogNames(),
-  ]);
-  const aiResult = await askAI(message, safeHistory, matchedProducts, {
-    provider,
-    catalogNames,
-  });
-  const reply = aiResult.reply || await buildFallbackReply(matchedProducts, undefined, message);
-
-  return res.json({
-    ok: true,
-    reply,
-    products: matchedProducts,
-    source: aiResult.reply ? "ai" : "fallback",
-    provider: aiResult.reply ? aiResult.provider : "fallback",
-    requestedProvider: provider,
-  });
+  return res.json(result);
 }
 
 export { handleGetModels, handleChat };

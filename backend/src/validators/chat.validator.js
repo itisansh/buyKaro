@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_MESSAGE_LENGTH, PROVIDER_IDS } from "../ai/index.js";
+import { MAX_MESSAGE_LENGTH, PROVIDER_IDS } from "../ai/prompt.js";
 
 const chatBodySchema = z.object({
   message: z
@@ -7,7 +7,6 @@ const chatBodySchema = z.object({
     .trim()
     .min(1, { message: `Enter a message between 1 and ${MAX_MESSAGE_LENGTH} characters.` })
     .max(MAX_MESSAGE_LENGTH, { message: `Enter a message between 1 and ${MAX_MESSAGE_LENGTH} characters.` }),
-  history: z.any().optional(),
   provider: z.enum(PROVIDER_IDS).optional().default("auto"),
 });
 

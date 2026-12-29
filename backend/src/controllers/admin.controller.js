@@ -1,5 +1,7 @@
 import { Product } from "../models/product.model.js";
 import { getNextId } from "../models/counter.model.js";
+import { invalidateCatalogCache } from "../ai/catalog.js";
+import { clearReplyCache } from "../ai/llm.js";
 
 function parsePositiveId(rawId) {
   if (typeof rawId !== "string" || !/^\d+$/.test(rawId)) return null;
@@ -39,6 +41,8 @@ async function createProduct(req, res) {
     createdAt: new Date().toISOString().slice(0, 10),
     image: data.image,
   });
+  invalidateCatalogCache();
+  clearReplyCache();
 
   return res.status(201).json({
     ok: true,
@@ -73,6 +77,9 @@ async function updateProduct(req, res) {
     return res.status(404).json({ ok: false, message: "Product not found." });
   }
 
+  invalidateCatalogCache();
+  clearReplyCache();
+
   return res.json({
     ok: true,
     message: "Product updated.",
@@ -88,6 +95,9 @@ async function deleteProduct(req, res) {
   if (!product) {
     return res.status(404).json({ ok: false, message: "Product not found." });
   }
+
+  invalidateCatalogCache();
+  clearReplyCache();
 
   return res.json({ ok: true, message: "Product deleted.", product });
 }

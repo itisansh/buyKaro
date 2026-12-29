@@ -1,5 +1,7 @@
 import { Product } from "../models/product.model.js";
 import { Order } from "../models/order.model.js";
+import { invalidateCatalogCache } from "../ai/catalog.js";
+import { clearReplyCache } from "../ai/llm.js";
 
 const RESERVATION_TTL_MS = 15 * 60 * 1000;
 
@@ -24,16 +26,23 @@ async function reserveStockForItems(items) {
     }
     reserved.push({ id: item.id, quantity: item.quantity });
   }
+  if (reserved.length > 0) {
+    invalidateCatalogCache();
+    clearReplyCache();
+  }
   return { ok: true, reserved };
 }
 
 async function releaseStockForItems(items) {
+  if (!items?.length) return;
   for (const item of items) {
     await Product.updateOne(
       { id: item.id },
       { $inc: { stock: item.quantity, __v: 1 } },
     ).catch((err) => console.error("Stock release failed for product", item.id, err));
   }
+  invalidateCatalogCache();
+  clearReplyCache();
 }
 
 async function releaseExpiredReservations(limit = 20) {

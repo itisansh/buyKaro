@@ -19,7 +19,6 @@ import { SPRING_PANEL, SPRING_POP } from "@/animations/motionTokens.js";
 import { useDeviceCapabilities } from "@/animations/useDeviceCapabilities.js";
 import { useLenis } from "@/animations/LenisProvider.jsx";
 
-const MAX_CLIENT_HISTORY = 6;
 const MAX_MESSAGE_LENGTH = 500;
 const MODEL_STORAGE_KEY = "buykaro_chat_provider";
 const WELCOME_CHIPS = ["Fashion under 1000", "Best products", "Electronics", "Gym items"];
@@ -94,7 +93,6 @@ function TypingDots({ reducedMotion }) {
 export function ChatbotWidget() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
-  const [chatHistory, setChatHistory] = useState([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [sendPulse, setSendPulse] = useState(0);
@@ -114,7 +112,6 @@ export function ChatbotWidget() {
   const msgIdRef = useRef(0);
   const messagesEndRef = useRef(null);
   const historyPushedRef = useRef(false);
-  const historyVersionRef = useRef(0);
   const modelsLoadedRef = useRef(false);
   const mountedRef = useRef(true);
   const chatAbortRef = useRef(null);
@@ -315,13 +312,10 @@ export function ChatbotWidget() {
 
   const sendMessage = async (
     rawText,
-    { isRetry = false, retryErrorId = null, retryHistory = null, retryHistoryVersion = null, retryProvider = null } = {},
+    { isRetry = false, retryErrorId = null, retryProvider = null } = {},
   ) => {
     const text = String(rawText ?? "").trim();
     if (!text || sending) return;
-    const reqHistory = Array.isArray(retryHistory) ? retryHistory : chatHistory;
-    const reqHistoryVersion =
-      isRetry && typeof retryHistoryVersion === "number" ? retryHistoryVersion : historyVersionRef.current;
     const reqProvider = retryProvider || selectedProvider;
 
     if (text.length > MAX_MESSAGE_LENGTH) {
@@ -355,7 +349,7 @@ export function ChatbotWidget() {
     setSending(true);
     const res = await apiRequest("/chat", {
       method: "POST",
-      body: { message: text, history: reqHistory, provider: reqProvider },
+      body: { message: text, provider: reqProvider },
       signal: controller.signal,
     });
     if (chatAbortRef.current === controller) {
@@ -376,8 +370,6 @@ export function ChatbotWidget() {
           role: "error",
           text: res.message || "Could not get a reply right now.",
           retryText: text,
-          retryHistory: reqHistory,
-          retryHistoryVersion: reqHistoryVersion,
           retryProvider: reqProvider,
         },
       ]);
@@ -399,18 +391,6 @@ export function ChatbotWidget() {
         provider: typeof res.provider === "string" ? res.provider : null,
       },
     ]);
-
-    if (!isRetry || reqHistoryVersion === historyVersionRef.current) {
-      historyVersionRef.current += 1;
-      setChatHistory((prev) => {
-        const next = [
-          ...prev,
-          { role: "user", content: text },
-          { role: "assistant", content: replyText.slice(0, MAX_MESSAGE_LENGTH) },
-        ];
-        return next.slice(-MAX_CLIENT_HISTORY);
-      });
-    }
   };
 
   // On mobile, fill the exact visible viewport above the keyboard (no 540px cap!).
@@ -574,8 +554,6 @@ export function ChatbotWidget() {
                           sendMessage(msg.retryText, {
                             isRetry: true,
                             retryErrorId: msg.id,
-                            retryHistory: msg.retryHistory,
-                            retryHistoryVersion: msg.retryHistoryVersion,
                             retryProvider: msg.retryProvider,
                           });
                         }}
