@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useWeather } from "../../context/WeatherContext.jsx";
+import { getDomFlags, subscribeDomFlags } from "@/animations/domFlags.js";
 
 const DESKTOP_BREAKPOINT = 768;
 const MAX_SNOWBALLS = 3;
@@ -50,24 +51,6 @@ const DEFAULT_BALLOON_COLORS = [
 
 function getDprCap(width) {
   return width >= DESKTOP_BREAKPOINT ? 1.5 : 1.25;
-}
-
-function isRootFlagActive(root, attr) {
-  const value = root.getAttribute(attr);
-  return value !== null && value !== "false";
-}
-
-function readDomFlags() {
-  if (typeof document === "undefined") {
-    return { theme: "light", modalOpen: false };
-  }
-  const root = document.documentElement;
-  return {
-    theme: root.dataset.theme === "dark" ? "dark" : "light",
-    modalOpen:
-      isRootFlagActive(root, "data-nav-menu-open") ||
-      isRootFlagActive(root, "data-chatbot-open"),
-  };
 }
 
 function createPowderSprite(isDark) {
@@ -155,7 +138,7 @@ function FxOverlayCanvas() {
     let rafId = null;
     let lastTime = 0;
     let balloonListenerAttached = false;
-    let flags = readDomFlags();
+    let flags = getDomFlags();
 
     const bursts = [];
     const powders = [];
@@ -229,7 +212,7 @@ function FxOverlayCanvas() {
     const spawnBurst = (screenX, screenY, opts = {}) => {
       if (
         reducedMotionRef.current ||
-        document.visibilityState === "hidden" ||
+        flags.tabHidden ||
         flags.modalOpen
       ) {
         return;
@@ -337,7 +320,7 @@ function FxOverlayCanvas() {
     const spawnPowder = (screenX, screenY, opts = {}) => {
       if (
         reducedMotionRef.current ||
-        document.visibilityState === "hidden" ||
+        flags.tabHidden ||
         flags.modalOpen
       ) {
         return;
@@ -372,7 +355,7 @@ function FxOverlayCanvas() {
     const spawnBalloon = (screenX, screenY, opts = {}) => {
       if (
         reducedMotionRef.current ||
-        document.visibilityState === "hidden" ||
+        flags.tabHidden ||
         flags.modalOpen
       ) {
         return;
@@ -416,7 +399,7 @@ function FxOverlayCanvas() {
     const spawnSnowball = (params) => {
       if (
         reducedMotionRef.current ||
-        document.visibilityState === "hidden" ||
+        flags.tabHidden ||
         flags.modalOpen
       ) {
         return false;
@@ -643,7 +626,7 @@ function FxOverlayCanvas() {
 
       if (
         reducedMotionRef.current ||
-        document.visibilityState === "hidden" ||
+        flags.tabHidden ||
         flags.modalOpen
       ) {
         return;
@@ -881,7 +864,7 @@ function FxOverlayCanvas() {
         rafId !== null ||
         !hasActive() ||
         reducedMotionRef.current ||
-        document.visibilityState === "hidden" ||
+        flags.tabHidden ||
         flags.modalOpen
       ) {
         return;
@@ -895,18 +878,19 @@ function FxOverlayCanvas() {
       if (hasActive()) ensureLoop();
     };
 
-    const handleVisibility = () => {
-      if (document.visibilityState === "hidden") {
-        stopLoop();
-      } else if (hasActive()) {
-        ensureLoop();
-      }
-    };
-
-    const observer = new MutationObserver(() => {
-      const next = readDomFlags();
+    const unsubscribeFlags = subscribeDomFlags((next) => {
+      const visibilityChanged = next.tabHidden !== flags.tabHidden;
       const modalChanged = next.modalOpen !== flags.modalOpen;
       flags = next;
+
+      if (visibilityChanged) {
+        if (flags.tabHidden) {
+          stopLoop();
+        } else if (hasActive()) {
+          ensureLoop();
+        }
+      }
+
       if (modalChanged) {
         if (flags.modalOpen) {
           stopLoop();
@@ -921,16 +905,6 @@ function FxOverlayCanvas() {
       }
     });
 
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: [
-        "data-theme",
-        "data-nav-menu-open",
-        "data-chatbot-open",
-        "data-sticky-buy-bar",
-      ],
-    });
-
     const api = {
       emitBurst: spawnBurst,
       emitPowder: spawnPowder,
@@ -943,16 +917,14 @@ function FxOverlayCanvas() {
     canvas.style.visibility = flags.modalOpen ? "hidden" : "";
     registerFxCanvas(api);
     window.addEventListener("resize", handleResize, { passive: true });
-    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       clearAllRef.current = null;
       unregisterFxCanvas(api);
       clearAll();
       canvas.style.visibility = "";
-      observer.disconnect();
+      unsubscribeFlags();
       window.removeEventListener("resize", handleResize);
-      document.removeEventListener("visibilitychange", handleVisibility);
       powderSprites.light = null;
       powderSprites.dark = null;
     };

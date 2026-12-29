@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, animate, motion } from "motion/react";
 import {
   ShoppingBag,
@@ -38,6 +38,7 @@ import { useMagnetic } from "@/animations/useMagnetic.js";
 import { useFlyToCart } from "@/animations/FlyToCartContext.jsx";
 import { useLenis } from "@/animations/LenisProvider.jsx";
 import WeatherToggle from "./motion/WeatherToggle.jsx";
+import { RollingNumber } from "@/components/motion/RollingNumber.jsx";
 
 function MagneticSlot({ children, maxPull = 3, strength = 0.22, enabled = true, className = "inline-flex" }) {
   const slotRef = useRef(null);
@@ -54,7 +55,7 @@ const FOCUSABLE_SELECTOR =
 const FIRST_FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const NAV_ITEM_CLASS =
-  "inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-medium leading-none text-foreground transition-colors hover:bg-secondary";
+  "relative isolate inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-medium leading-none text-foreground transition-colors";
 const DISPLAY_FONT_STYLE = { fontFamily: "var(--font-display)" };
 
 const ZERO_TRANSITION = { duration: 0 };
@@ -102,7 +103,11 @@ export const Navbar = memo(function Navbar() {
   const { lastLandingAt } = useFlyToCart();
   const [menuOpen, setMenuOpen] = useState(false);
   const [drawerOffset, setDrawerOffset] = useState(64);
+  const [scrolled, setScrolled] = useState(() =>
+    typeof window !== "undefined" ? window.scrollY > 16 : false,
+  );
   const navigate = useNavigate();
+  const location = useLocation();
 
   const reducedMotion = useReducedMotion();
   const isDesktopWidth = useIsDesktopWidth();
@@ -117,6 +122,17 @@ export const Navbar = memo(function Navbar() {
   const mobileTopBadgeRef = useRef(null);
   const prevCountRef = useRef(itemCount);
   const prevLandingRef = useRef(lastLandingAt);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleScroll = () => {
+      const next = window.scrollY > 16;
+      setScrolled((prev) => (prev === next ? prev : next));
+    };
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   useEffect(() => {
     if (!isMobile && menuOpen) {
@@ -310,7 +326,37 @@ export const Navbar = memo(function Navbar() {
     navigate("/login");
   }, [logout, navigate]);
 
+  const isNavActive = useCallback(
+    (path) => {
+      const { pathname } = location;
+      if (path === "/home") {
+        return pathname === "/" || pathname === "/home" || pathname === "/shop";
+      }
+      return pathname === path || pathname.startsWith(`${path}/`);
+    },
+    [location],
+  );
+
   const renderNavLinks = (inMobileDrawer) => {
+    const getLinkClass = (active) =>
+      `${NAV_ITEM_CLASS} ${
+        active && inMobileDrawer
+          ? "bg-[var(--lilac-soft)]"
+          : !active
+            ? "hover:bg-secondary"
+            : ""
+      }`.trim();
+
+    const renderActivePill = (active) =>
+      !inMobileDrawer && active ? (
+        <motion.span
+          layoutId="nav-active-pill"
+          transition={reducedMotion ? ZERO_TRANSITION : SPRING_POP}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 rounded-full bg-[var(--lilac-soft)]"
+        />
+      ) : null;
+
     const wrapItem = (key, node, { magnetic = false, maxPull = 3 } = {}) => {
       if (inMobileDrawer) {
         return (
@@ -333,6 +379,13 @@ export const Navbar = memo(function Navbar() {
       return cloneElement(node, { key });
     };
 
+    const homeActive = isNavActive("/home");
+    const cartActive = isNavActive("/cart");
+    const ordersActive = isNavActive("/orders");
+    const adminActive = isNavActive("/admin");
+    const loginActive = isNavActive("/login");
+    const signupActive = isNavActive("/signup");
+
     return (
       <>
         {wrapItem(
@@ -341,8 +394,10 @@ export const Navbar = memo(function Navbar() {
             to="/home"
             onClick={closeMenu}
             data-cursor="button"
-            className={NAV_ITEM_CLASS}
+            aria-current={homeActive ? "page" : undefined}
+            className={getLinkClass(homeActive)}
           >
+            {renderActivePill(homeActive)}
             <Home className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
             <span>Home</span>
           </Link>,
@@ -356,8 +411,10 @@ export const Navbar = memo(function Navbar() {
             onClick={closeMenu}
             data-cart-target={inMobileDrawer ? undefined : "desktop"}
             data-cursor="button"
-            className={`${NAV_ITEM_CLASS} relative`}
+            aria-current={cartActive ? "page" : undefined}
+            className={getLinkClass(cartActive)}
           >
+            {renderActivePill(cartActive)}
             <span
               ref={inMobileDrawer ? undefined : desktopCartRef}
               className="inline-flex origin-center"
@@ -371,7 +428,7 @@ export const Navbar = memo(function Navbar() {
                 className="inline-flex origin-center"
               >
                 <Badge className="ml-0.5 h-5 min-w-[20px] px-1.5 py-0 text-[11px] font-semibold">
-                  {itemCount}
+                  <RollingNumber value={itemCount} />
                   <span className="sr-only">
                     {itemCount === 1 ? " item in cart" : " items in cart"}
                   </span>
@@ -388,8 +445,10 @@ export const Navbar = memo(function Navbar() {
             to="/orders"
             onClick={closeMenu}
             data-cursor="button"
-            className={NAV_ITEM_CLASS}
+            aria-current={ordersActive ? "page" : undefined}
+            className={getLinkClass(ordersActive)}
           >
+            {renderActivePill(ordersActive)}
             <ReceiptText className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
             <span>Orders</span>
           </Link>,
@@ -403,8 +462,10 @@ export const Navbar = memo(function Navbar() {
               to="/admin"
               onClick={closeMenu}
               data-cursor="button"
-              className={NAV_ITEM_CLASS}
+              aria-current={adminActive ? "page" : undefined}
+              className={getLinkClass(adminActive)}
             >
+              {renderActivePill(adminActive)}
               <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
               <span>Admin</span>
             </Link>,
@@ -419,8 +480,10 @@ export const Navbar = memo(function Navbar() {
                 to="/login"
                 onClick={closeMenu}
                 data-cursor="button"
-                className={NAV_ITEM_CLASS}
+                aria-current={loginActive ? "page" : undefined}
+                className={getLinkClass(loginActive)}
               >
+                {renderActivePill(loginActive)}
                 <LogIn className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
                 <span>Login</span>
               </Link>,
@@ -432,8 +495,10 @@ export const Navbar = memo(function Navbar() {
                 to="/signup"
                 onClick={closeMenu}
                 data-cursor="button"
-                className={NAV_ITEM_CLASS}
+                aria-current={signupActive ? "page" : undefined}
+                className={getLinkClass(signupActive)}
               >
+                {renderActivePill(signupActive)}
                 <UserPlus className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
                 <span>Signup</span>
               </Link>,
@@ -526,7 +591,7 @@ export const Navbar = memo(function Navbar() {
     <header
       ref={headerRef}
       data-site-header="true"
-      className={`sticky top-0 ${menuOpen ? "z-50" : "z-30"} border-b border-border bg-background/95 backdrop-blur-sm`}
+      className={`sticky top-0 ${menuOpen ? "z-50" : "z-30"} border-b border-border bg-background/95 backdrop-blur-sm transition-shadow duration-200${scrolled ? " shadow-sm" : ""}`}
     >
       <div className="mx-auto flex max-w-[1288px] items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
         <MagneticSlot maxPull={3.5} strength={0.22} enabled={!isMobile}>
@@ -575,7 +640,7 @@ export const Navbar = memo(function Navbar() {
                   aria-hidden="true"
                   className="h-5 min-w-[20px] justify-center px-1 py-0 text-[10px] font-semibold"
                 >
-                  {itemCount}
+                  <RollingNumber value={itemCount} />
                 </Badge>
               </span>
             )}

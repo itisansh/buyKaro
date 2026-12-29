@@ -76,9 +76,19 @@ export function CartProvider({ children }) {
     [items],
   );
 
+  const qtyById = useMemo(() => {
+    const map = new Map();
+    for (const item of items) {
+      const id = Number(item?.id ?? item?.itemId);
+      if (!Number.isFinite(id)) continue;
+      map.set(id, (map.get(id) || 0) + (Number(item?.quantity) || 0));
+    }
+    return map;
+  }, [items]);
+
   const value = useMemo(
-    () => ({ items, itemCount, loading, refreshCart, addItem, updateItem, removeItem }),
-    [items, itemCount, loading, refreshCart, addItem, updateItem, removeItem],
+    () => ({ items, itemCount, qtyById, loading, refreshCart, addItem, updateItem, removeItem }),
+    [items, itemCount, qtyById, loading, refreshCart, addItem, updateItem, removeItem],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

@@ -24,6 +24,7 @@ import { SplitHeadline } from "@/components/motion/SplitHeadline.jsx";
 import { useCart } from "../context/CartContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { gsap, ScrollTrigger, useGSAP } from "@/animations/gsapSetup.js";
+import { useDomFlags } from "@/animations/domFlags.js";
 import { GSAP_EASES, SPRING_PANEL, SPRING_POP } from "@/animations/motionTokens.js";
 import { useDeviceCapabilities } from "@/animations/useDeviceCapabilities.js";
 import { useFlyToCart } from "@/animations/FlyToCartContext.jsx";
@@ -97,16 +98,7 @@ export function ProductDetailPage() {
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
   const [showStickyBar, setShowStickyBar] = useState(false);
-  const [isChatbotOpen, setIsChatbotOpen] = useState(() =>
-    typeof document !== "undefined"
-      ? document.documentElement.getAttribute("data-chatbot-open") === "true"
-      : false,
-  );
-  const [isNavMenuOpen, setIsNavMenuOpen] = useState(() =>
-    typeof document !== "undefined"
-      ? document.documentElement.getAttribute("data-nav-menu-open") === "true"
-      : false,
-  );
+  const { modalOpen } = useDomFlags();
 
   const pageRef = useRef(null);
   const imageFrameRef = useRef(null);
@@ -505,26 +497,8 @@ export function ProductDetailPage() {
     };
   }, [product, isDesktopWidth]);
 
-  // Auto-hide mobile sticky buy bar whenever Chatbot sheet or mobile nav menu is open.
-  useEffect(() => {
-    const root = document.documentElement;
-    const syncOverlayState = () => {
-      setIsChatbotOpen(root.getAttribute("data-chatbot-open") === "true");
-      setIsNavMenuOpen(root.getAttribute("data-nav-menu-open") === "true");
-    };
-    syncOverlayState();
-
-    if (typeof MutationObserver === "undefined") return undefined;
-    const observer = new MutationObserver(syncOverlayState);
-    observer.observe(root, {
-      attributes: true,
-      attributeFilter: ["data-chatbot-open", "data-nav-menu-open"],
-    });
-    return () => observer.disconnect();
-  }, []);
-
   const isStickyBarVisible =
-    showStickyBar && Boolean(product) && !isDesktopWidth && !isChatbotOpen && !isNavMenuOpen;
+    showStickyBar && Boolean(product) && !isDesktopWidth && !modalOpen;
 
   // Expose mobile sticky buy bar state so Footer Back-to-Top, Chatbot FAB & Toasts lift cleanly.
   useEffect(() => {

@@ -10,6 +10,8 @@ import {
   useReducedMotion,
 } from "@/animations/useDeviceCapabilities.js";
 import { useMagnetic } from "@/animations/useMagnetic.js";
+import { getDomFlags, subscribeDomFlags } from "@/animations/domFlags.js";
+import { useWeather } from "@/context/WeatherContext.jsx";
 import { Marquee } from "@/components/motion/Marquee.jsx";
 import { HeroCanvas } from "@/components/motion/HeroCanvas.jsx";
 import { cn } from "@/lib/utils.js";
@@ -81,6 +83,14 @@ const SEAL_SPIN_STYLE = {
   animation: "bk-spin 15s linear infinite",
 };
 
+const SEAL_SPARKLE_PALETTE = [
+  "#eacbf9",
+  "#dfb4f3",
+  "#ffffef",
+  "#c99ce6",
+  "#f4e3ff",
+];
+
 const BLOCKING_TAP_SELECTOR =
   'button, a, [role="button"], input, select, textarea, [data-hero-ornament]';
 
@@ -91,14 +101,11 @@ export function HeroSection({
 }) {
   const reducedMotion = useReducedMotion();
   const isFinePointer = useIsFinePointer();
+  const { emitBurst } = useWeather();
   const badgeRingId = useId();
 
   const [inView, setInView] = useState(true);
-  const [tabHidden, setTabHidden] = useState(() =>
-    typeof document !== "undefined"
-      ? document.visibilityState === "hidden"
-      : false
-  );
+  const [tabHidden, setTabHidden] = useState(() => getDomFlags().tabHidden);
 
   const heroRef = useRef(null);
   const heroContentRef = useRef(null);
@@ -139,17 +146,15 @@ export function HeroSection({
     maxPull: 5,
   });
 
-  // Track tab visibility so continuous loops pause in background tabs
+  // Track tab visibility via shared domFlags store so continuous loops pause in background tabs
   useEffect(() => {
-    if (typeof document === "undefined") return undefined;
-    const handleVisibility = () => {
-      const hidden = document.visibilityState === "hidden";
+    const syncFlags = (flags = getDomFlags()) => {
+      const hidden = flags.tabHidden;
       tabHiddenRef.current = hidden;
       setTabHidden(hidden);
     };
-    document.addEventListener("visibilitychange", handleVisibility);
-    return () =>
-      document.removeEventListener("visibilitychange", handleVisibility);
+    syncFlags();
+    return subscribeDomFlags(syncFlags);
   }, []);
 
   // Track hero visibility via IntersectionObserver to pause starburst + floats off-screen
@@ -529,6 +534,37 @@ export function HeroSection({
     }
   }, []);
 
+  const handleSealClick = useCallback(
+    (event) => {
+      const el = event.currentTarget;
+      if (!el || reducedMotionRef.current) return;
+
+      gsap.killTweensOf(el, "scale");
+      gsap
+        .timeline()
+        .to(el, {
+          scale: 1.14,
+          duration: 0.14,
+          ease: "power2.out",
+        })
+        .to(el, {
+          scale: 1,
+          duration: 0.42,
+          ease: "elastic.out(1, 0.45)",
+          clearProps: "scale",
+        });
+
+      const rect = el.getBoundingClientRect();
+      emitBurst?.(rect.left + rect.width / 2, rect.top + rect.height / 2, {
+        kind: "sparkle",
+        count: 16,
+        spread: 240,
+        palette: SEAL_SPARKLE_PALETTE,
+      });
+    },
+    [emitBurst]
+  );
+
   const handleChipClick = useCallback(
     (event) => {
       const category = event.currentTarget.dataset.category;
@@ -548,14 +584,8 @@ export function HeroSection({
     if (event.target?.closest?.(BLOCKING_TAP_SELECTOR)) {
       return;
     }
-    if (typeof document !== "undefined") {
-      const root = document.documentElement;
-      if (
-        root.getAttribute("data-nav-menu-open") === "true" ||
-        root.getAttribute("data-chatbot-open") === "true"
-      ) {
-        return;
-      }
+    if (getDomFlags().modalOpen) {
+      return;
     }
 
     const handler = heroCanvasInteractionRef.current?.handlePointerTap;
@@ -703,7 +733,7 @@ export function HeroSection({
               </div>
             </div>
 
-            {/* Lazy 3D sculpture cluster framing the hero photo perimeter (z-[5] above opaque photo, 0 KB on mobile) */}
+            {/* Lazy 3D sculpture cluster framing the hero photo perimeter (z-[5] above opaque photo; lightweight tier on mobile) */}
             <HeroCanvas
               scrollProgressRef={scrollProgressRef}
               pointerRef={pointerRef}
@@ -713,22 +743,25 @@ export function HeroSection({
               className="pointer-events-none absolute inset-0 z-[5]"
             />
 
-            {/* Rotating circular-text starburst SVG seal (paused off-screen & on hover) */}
+            {/* Rotating circular-text starburst SVG seal (paused off-screen & on hover; click/tap pops & sparkles) */}
             <div
               ref={heroBadgeMouseRef}
               className="pointer-events-none absolute right-3 top-3 z-20 sm:right-5 sm:top-5"
             >
               <div ref={heroBadgeFloatRef}>
-                <div
+                <button
+                  type="button"
                   ref={heroBadgePopRef}
-                  aria-hidden="true"
+                  aria-label="Trigger sparkle burst"
                   onMouseEnter={handleSealMouseEnter}
                   onMouseLeave={handleSealMouseLeave}
-                  className="pointer-events-auto relative flex h-16 w-16 items-center justify-center rounded-full border-[1.5px] border-[#292923]/85 bg-primary text-primary-foreground shadow-[3px_3px_0_rgba(41,41,35,0.85)] sm:h-24 sm:w-24 md:h-24 md:w-24 lg:h-[116px] lg:w-[116px]"
+                  onClick={handleSealClick}
+                  className="pointer-events-auto relative flex h-16 w-16 cursor-pointer appearance-none items-center justify-center rounded-full border-[1.5px] border-[#292923]/85 bg-primary text-primary-foreground shadow-[3px_3px_0_rgba(41,41,35,0.85)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-secondary sm:h-24 sm:w-24 md:h-24 md:w-24 lg:h-[116px] lg:w-[116px]"
                 >
                   <svg
                     ref={sealSvgRef}
                     viewBox="0 0 140 140"
+                    aria-hidden="true"
                     className="h-full w-full"
                     style={reducedMotion ? undefined : SEAL_SPIN_STYLE}
                   >
@@ -755,10 +788,11 @@ export function HeroSection({
                     </text>
                   </svg>
                   <Sparkles
+                    aria-hidden="true"
                     className="pointer-events-none absolute h-4 w-4 sm:h-6 sm:w-6 md:h-7 md:w-7"
                     strokeWidth={1.75}
                   />
-                </div>
+                </button>
               </div>
             </div>
 

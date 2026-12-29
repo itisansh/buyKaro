@@ -21,12 +21,12 @@ const CARD_WHILE_IN_VIEW = { opacity: 1, y: 0 };
 const CARD_EXIT = { opacity: 0, scale: 0.94 };
 const CARD_REDUCED_EXIT = { opacity: 0 };
 const CARD_REDUCED_TRANSITION = { duration: 0 };
-const CARD_LAYOUT_TRANSITION = { duration: 0.36, ease: [0.22, 1, 0.36, 1] };
+const ADD_BURST_PALETTE = ["#eacbf9", "#ac6bd1", "#ffffef", "#dfb4f3", "#dbe2d1"];
 
 export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
-  const { items, addItem } = useCart();
+  const { items, qtyById, addItem } = useCart();
   const { showToast } = useToast();
-  const { reducedMotion } = useWeather();
+  const { reducedMotion, emitBurst } = useWeather();
   const { triggerFly } = useFlyToCart();
   const { prefersReducedMotion, isFinePointer } = useDeviceCapabilities();
   const navigate = useNavigate();
@@ -35,6 +35,7 @@ export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
   const imgRef = useRef(null);
+  const addBtnRef = useRef(null);
   const recoilRef = useRef(null);
   const recoilDirRef = useRef(1);
   const addedTimerRef = useRef(null);
@@ -55,10 +56,11 @@ export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
   }, [product._id, product.id, product.slug, product.name, product.stock]);
 
   const qtyInCart = useMemo(() => {
+    if (qtyById instanceof Map) return qtyById.get(productId) || 0;
     if (!Array.isArray(items)) return 0;
     const match = items.find((item) => Number(item.id) === productId);
     return Number(match?.quantity) || 0;
-  }, [items, productId]);
+  }, [qtyById, items, productId]);
 
   const maxInCart = !outOfStock && qtyInCart >= stock;
 
@@ -130,6 +132,14 @@ export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
       addedTimerRef.current = setTimeout(() => {
         if (mountedRef.current) setAdded(false);
       }, 1400);
+      const rect = addBtnRef.current?.getBoundingClientRect();
+      if (rect && !isReducedMotion) {
+        emitBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, {
+          count: 10,
+          palette: ADD_BURST_PALETTE,
+          kind: "confetti",
+        });
+      }
       triggerFly(imgRef.current, product.image);
       return;
     }
@@ -146,6 +156,8 @@ export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
     navigate,
     location.pathname,
     location.search,
+    isReducedMotion,
+    emitBurst,
     triggerFly,
   ]);
 
@@ -155,7 +167,6 @@ export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
       prefersReducedMotion
         ? CARD_REDUCED_TRANSITION
         : {
-            layout: CARD_LAYOUT_TRANSITION,
             opacity: { duration: 0.35, delay: enterDelay, ease: "easeOut" },
             y: { duration: 0.45, delay: enterDelay, ease: [0.22, 1, 0.36, 1] },
           },
@@ -165,7 +176,6 @@ export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
   return (
     <motion.article
       data-snow-target="card"
-      layout={!prefersReducedMotion}
       initial={prefersReducedMotion ? false : CARD_INITIAL}
       whileInView={CARD_WHILE_IN_VIEW}
       exit={prefersReducedMotion ? CARD_REDUCED_EXIT : CARD_EXIT}
@@ -217,10 +227,7 @@ export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
           ) : null}
         </div>
 
-        <motion.div
-          layout={prefersReducedMotion ? false : "position"}
-          className="relative z-[15] flex flex-1 flex-col px-0.5"
-        >
+        <div className="relative z-[15] flex flex-1 flex-col px-0.5">
           <p className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
             {product.category}
           </p>
@@ -248,6 +255,7 @@ export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
           </div>
 
           <Button
+            ref={addBtnRef}
             type="button"
             variant="outline"
             size="pill"
@@ -287,7 +295,30 @@ export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
               ) : maxInCart ? (
                 "Max in cart"
               ) : added ? (
-                "Added ✓"
+                <>
+                  <svg
+                    viewBox="0 0 16 16"
+                    className="h-3.5 w-3.5 shrink-0"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <motion.path
+                      d="M3.2 8.4L6.4 11.6L12.8 4.8"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      initial={isReducedMotion ? { pathLength: 1 } : { pathLength: 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={
+                        isReducedMotion
+                          ? { duration: 0 }
+                          : { duration: 0.26, ease: "easeOut" }
+                      }
+                    />
+                  </svg>
+                  <span>Added</span>
+                </>
               ) : busy ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -308,7 +339,7 @@ export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
               )}
             </span>
           </Button>
-        </motion.div>
+        </div>
       </TiltCard>
       <SnowCap
         targetId={snowTargetId}

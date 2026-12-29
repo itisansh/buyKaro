@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, Github, Linkedin, Mail } from "lucide-react";
 import { gsap, useGSAP } from "@/animations/gsapSetup.js";
+import { useDomFlags } from "@/animations/domFlags.js";
 import { GSAP_EASES, SPRING_HOP, SPRING_POP } from "@/animations/motionTokens.js";
 import { useLenis } from "@/animations/LenisProvider.jsx";
 import {
@@ -17,21 +18,14 @@ const letterHopVariants = {
   hover: (tilt) => ({ y: -8, rotate: tilt, transition: SPRING_HOP }),
 };
 
-function isOverlayBlockingBackToTop() {
-  if (typeof document === "undefined") return false;
-  const root = document.documentElement;
-  const stickyBarOpen = root.getAttribute("data-sticky-buy-bar") === "true";
-  const chatbotOpen = root.getAttribute("data-chatbot-open") === "true";
-  return stickyBarOpen || chatbotOpen;
-}
-
 export function Footer() {
   const footerRef = useRef(null);
   const lenis = useLenis();
   const reducedMotion = useReducedMotion();
   const isFinePointer = useIsFinePointer();
+  const { stickyBuyBar, modalOpen } = useDomFlags();
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const [overlayOpen, setOverlayOpen] = useState(isOverlayBlockingBackToTop);
+  const overlayOpen = stickyBuyBar || modalOpen;
 
   // Scroll-reveal letters rising from behind bottom mask (once)
   useGSAP(
@@ -74,26 +68,6 @@ export function Footer() {
     handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  // Auto-hide Back-to-Top whenever sticky buy bar or chatbot is open so buttons never stack at 360px
-  useEffect(() => {
-    if (typeof document === "undefined") return undefined;
-
-    const root = document.documentElement;
-    const sync = () => {
-      setOverlayOpen(isOverlayBlockingBackToTop());
-    };
-
-    sync();
-    if (typeof MutationObserver === "undefined") return undefined;
-
-    const observer = new MutationObserver(sync);
-    observer.observe(root, {
-      attributes: true,
-      attributeFilter: ["data-sticky-buy-bar", "data-chatbot-open"],
-    });
-    return () => observer.disconnect();
   }, []);
 
   const handleBackToTop = () => {

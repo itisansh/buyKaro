@@ -10,6 +10,7 @@ import {
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { useWeather } from "../../context/WeatherContext";
+import { getDomFlags, subscribeDomFlags } from "@/animations/domFlags.js";
 
 // Tactile ceramic/vinyl palettes synced with buyKaro light & dark themes
 const SCULPTURE_PALETTE = {
@@ -65,9 +66,19 @@ const FPS_SAMPLE_FRAMES = 90;
 const FPS_STEP1_THRESHOLD = 38;
 const FPS_STEP2_THRESHOLD = 28;
 const COLOR_EPS = 1e-4;
+const HOVER_RAYCAST_INTERVAL_MS = 60;
+const HOVER_EMISSIVE_INTENSITY = 0.22;
+const HOVER_SCALE_BOOST = 0.06;
 
-const INITIAL_DPR_CAP = [1, 1.5];
-const CANVAS_GL = {
+const MOBILE_DPR_CAP = 1;
+const DESKTOP_DPR_CAP = [1, 1.5];
+const MOBILE_CANVAS_GL = {
+  alpha: true,
+  antialias: false,
+  powerPreference: "default",
+  preserveDrawingBuffer: false,
+};
+const DESKTOP_CANVAS_GL = {
   alpha: true,
   antialias: true,
   powerPreference: "high-performance",
@@ -111,8 +122,10 @@ function createSpringState() {
     angVelX: 0,
     scalePop: 0,
     scaleVel: 0,
+    hoverTarget: 0,
+    hoverBoost: 0,
     flash: 0,
-    lastFlashApplied: 0,
+    lastEmissiveApplied: 0,
     needsTransform: false,
   };
 }
@@ -149,38 +162,16 @@ const FloatingGroup = memo(function FloatingGroup({
   return <group ref={ref}>{children}</group>;
 });
 
-function getThemeName() {
-  if (typeof document === "undefined") return "light";
-  return document.documentElement.getAttribute("data-theme") === "dark"
-    ? "dark"
-    : "light";
-}
-
-function getThemePalette(themeName = getThemeName()) {
+function getThemePalette(themeName = getDomFlags().theme) {
   return themeName === "dark" ? SCULPTURE_PALETTE.dark : SCULPTURE_PALETTE.light;
-}
-
-function isThemeTransitioning() {
-  if (typeof document === "undefined") return false;
-  return (
-    document.documentElement.getAttribute("data-theme-transitioning") === "true"
-  );
-}
-
-function isBlockingOverlayOpen() {
-  if (typeof document === "undefined") return false;
-  const root = document.documentElement;
-  return (
-    root.getAttribute("data-nav-menu-open") === "true" ||
-    root.getAttribute("data-chatbot-open") === "true"
-  );
 }
 
 function createRoundedPillGeometry(
   width = 0.76,
   height = 0.44,
   depth = 0.36,
-  radius = 0.18
+  radius = 0.18,
+  { curveSegments = 8, bevelSegments = 2 } = {}
 ) {
   const innerW = width - radius * 2;
   const innerH = height - radius * 2;
@@ -208,8 +199,8 @@ function createRoundedPillGeometry(
     bevelEnabled: true,
     bevelThickness: radius * 0.7,
     bevelSize: radius * 0.12,
-    bevelSegments: 2,
-    curveSegments: 8,
+    bevelSegments,
+    curveSegments,
   });
   geometry.center();
   geometry.computeVertexNormals();
@@ -258,6 +249,7 @@ const SculptureCluster = memo(function SculptureCluster({
   interactionRef,
   contextLostRef,
   frameloopRef,
+  mobileTier = false,
   onReady,
   onLowQuality,
   onDowngrade,
@@ -305,6 +297,7 @@ const SculptureCluster = memo(function SculptureCluster({
   const rimLightRef = useRef(null);
 
   const internalPointerRef = useRef({ x: 0, y: 0 });
+  const hoveredKeyRef = useRef(null);
   const smoothedScrollRef = useRef(0);
   const lastAppliedDriftRef = useRef({ scroll: -1, halfW: -1, halfH: -1 });
   const isMountedRef = useRef(false);
@@ -367,22 +360,39 @@ const SculptureCluster = memo(function SculptureCluster({
   }, [onReady, onLowQuality, onDowngrade]);
 
   const resources = useMemo(() => {
-    const initial = getThemePalette();
+    const initial = getThemePalette(getDomFlags().theme);
     flashScaleRef.current = initial.flashScale;
 
-    const geometries = {
-      knot: new THREE.TorusKnotGeometry(0.65, 0.2, 96, 16, 2, 3),
-      sphere: new THREE.SphereGeometry(0.37, 24, 20),
-      creamBox: createRoundedPillGeometry(0.76, 0.44, 0.36, 0.18),
-      bead: new THREE.CapsuleGeometry(0.11, 0.24, 6, 12),
-    };
+    const geometries = mobileTier
+      ? {
+          knot: new THREE.TorusKnotGeometry(0.65, 0.2, 48, 10, 2, 3),
+          sphere: new THREE.SphereGeometry(0.37, 16, 12),
+          creamBox: createRoundedPillGeometry(0.76, 0.44, 0.36, 0.18, {
+            curveSegments: 4,
+            bevelSegments: 1,
+          }),
+          bead: new THREE.CapsuleGeometry(0.11, 0.24, 4, 8),
+        }
+      : {
+          knot: new THREE.TorusKnotGeometry(0.65, 0.2, 96, 16, 2, 3),
+          sphere: new THREE.SphereGeometry(0.37, 24, 20),
+          creamBox: createRoundedPillGeometry(0.76, 0.44, 0.36, 0.18),
+          bead: new THREE.CapsuleGeometry(0.11, 0.24, 6, 12),
+        };
 
-    const materials = {
-      knot: createCeramicMaterial(initial.knot, initial.emissive, 0.02, 0.35, 0.25),
-      sphere: createCeramicMaterial(initial.sphere, initial.emissive, 0.0, 0.34, 0.28),
-      creamBox: createCeramicMaterial(initial.creamBox, initial.emissive, 0.0, 0.32, 0.26),
-      bead: createCeramicMaterial(initial.bead, initial.emissive, 0.02, 0.36, 0.24),
-    };
+    const materials = mobileTier
+      ? {
+          knot: createStandardMaterial(initial.knot, initial.emissive),
+          sphere: createStandardMaterial(initial.sphere, initial.emissive),
+          creamBox: createStandardMaterial(initial.creamBox, initial.emissive),
+          bead: createStandardMaterial(initial.bead, initial.emissive),
+        }
+      : {
+          knot: createCeramicMaterial(initial.knot, initial.emissive, 0.02, 0.35, 0.25),
+          sphere: createCeramicMaterial(initial.sphere, initial.emissive, 0.0, 0.34, 0.28),
+          creamBox: createCeramicMaterial(initial.creamBox, initial.emissive, 0.0, 0.32, 0.26),
+          bead: createCeramicMaterial(initial.bead, initial.emissive, 0.02, 0.36, 0.24),
+        };
 
     const targets = {
       knot: new THREE.Color(initial.knot),
@@ -400,23 +410,38 @@ const SculptureCluster = memo(function SculptureCluster({
     };
 
     return { geometries, materials, targets, initial };
-  }, []);
+  }, [mobileTier]);
+
+  const currentResourcesRef = useRef(resources);
+  currentResourcesRef.current = resources;
 
   if (!activeMaterialsRef.current) {
     activeMaterialsRef.current = resources.materials;
   }
+
+  useLayoutEffect(() => {
+    activeMaterialsRef.current =
+      !mobileTier && lowQuality && standardMaterialsRef.current
+        ? standardMaterialsRef.current
+        : resources.materials;
+    for (const key of SCULPTURE_KEYS) {
+      springsRef.current[key].lastEmissiveApplied = -1;
+    }
+    paletteDirtyRef.current = true;
+    lastThemeRef.current = null;
+  }, [resources, mobileTier, lowQuality]);
 
   // Expose imperative pointer tap handler via interactionRef for HeroSection
   useEffect(() => {
     if (!interactionRef) return undefined;
 
     const handlePointerTap = ({ clientX, clientY, isDoubleTap = false }) => {
+      const flags = getDomFlags();
       if (
         contextLostRef.current ||
         reducedMotionRef.current ||
-        isBlockingOverlayOpen() ||
-        (typeof document !== "undefined" &&
-          document.visibilityState === "hidden")
+        flags.modalOpen ||
+        flags.tabHidden
       ) {
         return false;
       }
@@ -563,21 +588,14 @@ const SculptureCluster = memo(function SculptureCluster({
     paletteDirtyRef.current = false;
   }, [resources]);
 
-  // Sync dark/light palette targets & theme-transition flag via MutationObserver
+  // Sync dark/light palette targets & theme-transition flag via shared domFlags store
   // Snap + single manual render on VT transitions or while paused off-screen (frameloop === "never")
   useEffect(() => {
-    if (
-      typeof document === "undefined" ||
-      typeof MutationObserver === "undefined"
-    ) {
-      return undefined;
-    }
-
-    const syncTargets = () => {
-      const transitioning = isThemeTransitioning();
+    const syncTargets = (flags = getDomFlags()) => {
+      const transitioning = flags.themeTransitioning;
       themeTransitioningRef.current = transitioning;
 
-      const themeName = getThemeName();
+      const themeName = flags.theme;
       const themeChanged = themeName !== lastThemeRef.current;
 
       if (themeChanged) {
@@ -616,15 +634,134 @@ const SculptureCluster = memo(function SculptureCluster({
     };
 
     syncTargets();
-
-    const observer = new MutationObserver(syncTargets);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme", "data-theme-transitioning"],
-    });
-
-    return () => observer.disconnect();
+    return subscribeDomFlags(syncTargets);
   }, [gl, scene, camera, resources, contextLostRef, frameloopRef, snapPaletteToTargets]);
+
+  // Desktop hover discoverability: throttled raycasting (~60ms) updating spring refs (zero React re-renders)
+  useEffect(() => {
+    if (mobileTier || typeof window === "undefined") {
+      hoveredKeyRef.current = null;
+      for (const key of SCULPTURE_KEYS) {
+        springsRef.current[key].hoverTarget = 0;
+      }
+      return undefined;
+    }
+
+    let cachedRect = null;
+    let lastRaycastTime = 0;
+
+    const clearHover = () => {
+      if (hoveredKeyRef.current === null) return;
+      hoveredKeyRef.current = null;
+      for (const key of SCULPTURE_KEYS) {
+        springsRef.current[key].hoverTarget = 0;
+      }
+    };
+
+    const setHoveredKey = (nextKey) => {
+      if (hoveredKeyRef.current === nextKey) return;
+      hoveredKeyRef.current = nextKey;
+      for (const key of SCULPTURE_KEYS) {
+        springsRef.current[key].hoverTarget = key === nextKey ? 1 : 0;
+      }
+    };
+
+    const invalidateRect = () => {
+      cachedRect = null;
+    };
+
+    const handlePointerMove = (event) => {
+      if (event.pointerType === "touch") return;
+      const flags = getDomFlags();
+      if (
+        contextLostRef.current ||
+        reducedMotionRef.current ||
+        frameloopRef.current === "never" ||
+        flags.tabHidden ||
+        flags.modalOpen
+      ) {
+        clearHover();
+        return;
+      }
+
+      const canvasEl = gl?.domElement;
+      if (!canvasEl || !camera) return;
+
+      if (!cachedRect) {
+        const nextRect = canvasEl.getBoundingClientRect();
+        if (nextRect.width <= 0 || nextRect.height <= 0) {
+          clearHover();
+          return;
+        }
+        cachedRect = nextRect;
+      }
+
+      const { clientX, clientY } = event;
+      if (
+        clientX < cachedRect.left ||
+        clientX > cachedRect.right ||
+        clientY < cachedRect.top ||
+        clientY > cachedRect.bottom
+      ) {
+        clearHover();
+        return;
+      }
+
+      const now =
+        typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (now - lastRaycastTime < HOVER_RAYCAST_INTERVAL_MS) return;
+      lastRaycastTime = now;
+
+      const ndc = ndcVecRef.current;
+      ndc.x = ((clientX - cachedRect.left) / cachedRect.width) * 2 - 1;
+      ndc.y = -((clientY - cachedRect.top) / cachedRect.height) * 2 + 1;
+
+      camera.updateMatrixWorld();
+      clusterRef.current?.updateMatrixWorld(true);
+
+      const targets = hitTargetsRef.current;
+      targets.length = 0;
+      for (const key of SCULPTURE_KEYS) {
+        const mesh = meshRefs.current[key];
+        if (mesh) targets.push(mesh);
+      }
+      if (targets.length === 0) {
+        clearHover();
+        return;
+      }
+
+      const raycaster = raycasterRef.current;
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(targets, false);
+      const hitKey = hits[0]?.object?.userData?.sculptureKey ?? null;
+      setHoveredKey(hitKey && springsRef.current[hitKey] ? hitKey : null);
+    };
+
+    const handleLeave = () => {
+      cachedRect = null;
+      clearHover();
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    window.addEventListener("scroll", invalidateRect, {
+      passive: true,
+      capture: true,
+    });
+    window.addEventListener("resize", invalidateRect, { passive: true });
+    document.documentElement.addEventListener("pointerleave", handleLeave, {
+      passive: true,
+    });
+    window.addEventListener("blur", handleLeave, { passive: true });
+
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("scroll", invalidateRect, { capture: true });
+      window.removeEventListener("resize", invalidateRect);
+      document.documentElement.removeEventListener("pointerleave", handleLeave);
+      window.removeEventListener("blur", handleLeave);
+      clearHover();
+    };
+  }, [mobileTier, gl, camera, contextLostRef, frameloopRef]);
 
   // Fallback pointer tracking only when HeroSection does not pass a shared pointerRef
   useEffect(() => {
@@ -679,9 +816,10 @@ const SculptureCluster = memo(function SculptureCluster({
     };
   }, [pointerRef]);
 
-  // Dispose manually created geometries/materials cleanly on unmount (R3F v9 owns gl disposal)
+  // Dispose manually created geometries/materials cleanly on unmount or tier swap (R3F v9 owns gl disposal)
   useEffect(() => {
     isMountedRef.current = true;
+    const localResources = resources;
 
     return () => {
       isMountedRef.current = false;
@@ -693,15 +831,18 @@ const SculptureCluster = memo(function SculptureCluster({
         readyRafRef.current = null;
       }
       queueMicrotask(() => {
-        if (isMountedRef.current || gl?.domElement?.isConnected) return;
+        const replaced = currentResourcesRef.current !== localResources;
+        if (!replaced && (isMountedRef.current || gl?.domElement?.isConnected)) {
+          return;
+        }
 
-        Object.values(resources.geometries).forEach((geometry) => {
+        Object.values(localResources.geometries).forEach((geometry) => {
           geometry.dispose();
         });
-        Object.values(resources.materials).forEach((material) => {
+        Object.values(localResources.materials).forEach((material) => {
           material.dispose();
         });
-        if (standardMaterialsRef.current) {
+        if (!replaced && standardMaterialsRef.current) {
           Object.values(standardMaterialsRef.current).forEach((material) => {
             material.dispose();
           });
@@ -760,19 +901,21 @@ const SculptureCluster = memo(function SculptureCluster({
 
           if (gov.stage === 0) {
             if (avgFps < FPS_STEP1_THRESHOLD) {
-              // Step 1: drop DPR to 1 via HeroScene state and switch to zero-clearcoat MeshStandardMaterial
-              if (!standardMaterialsRef.current) {
-                const cur = resources.materials;
-                const emissiveHex = resources.targets.emissive.getHex();
-                standardMaterialsRef.current = {
-                  knot: createStandardMaterial(cur.knot.color.getHex(), emissiveHex),
-                  sphere: createStandardMaterial(cur.sphere.color.getHex(), emissiveHex),
-                  creamBox: createStandardMaterial(cur.creamBox.color.getHex(), emissiveHex),
-                  bead: createStandardMaterial(cur.bead.color.getHex(), emissiveHex),
-                };
+              // Step 1: drop DPR to 1 via HeroScene state and switch to zero-clearcoat MeshStandardMaterial (desktop only; mobile already starts on MeshStandardMaterial)
+              if (!mobileTier) {
+                if (!standardMaterialsRef.current) {
+                  const cur = resources.materials;
+                  const emissiveHex = resources.targets.emissive.getHex();
+                  standardMaterialsRef.current = {
+                    knot: createStandardMaterial(cur.knot.color.getHex(), emissiveHex),
+                    sphere: createStandardMaterial(cur.sphere.color.getHex(), emissiveHex),
+                    creamBox: createStandardMaterial(cur.creamBox.color.getHex(), emissiveHex),
+                    bead: createStandardMaterial(cur.bead.color.getHex(), emissiveHex),
+                  };
+                }
+                activeMaterialsRef.current = standardMaterialsRef.current;
+                paletteDirtyRef.current = true;
               }
-              activeMaterialsRef.current = standardMaterialsRef.current;
-              paletteDirtyRef.current = true;
               setLowQuality(true);
               onLowQualityRef.current?.();
               gov.stage = 1;
@@ -986,38 +1129,59 @@ const SculptureCluster = memo(function SculptureCluster({
         }
       }
 
+      // Smooth hover discoverability boost (0 -> 1)
+      const hoverDiff = sp.hoverTarget - sp.hoverBoost;
+      if (Math.abs(hoverDiff) > 1e-4) {
+        const hoverLerp = 1 - Math.exp(-delta * 10);
+        sp.hoverBoost =
+          Math.abs(hoverDiff) < 1e-3
+            ? sp.hoverTarget
+            : sp.hoverBoost + hoverDiff * hoverLerp;
+        if (sp.hoverTarget === 0 && sp.hoverBoost < 1e-3) {
+          sp.hoverBoost = 0;
+        }
+        activeTransform = true;
+      }
+
       if (activeTransform || sp.needsTransform) {
         const group = impulseRefs.current[key];
         if (group) {
           group.position.y = sp.offsetY;
           group.rotation.set(sp.rotX, sp.rotY, 0);
-          group.scale.setScalar(1 + sp.scalePop);
+          group.scale.setScalar(1 + sp.scalePop + sp.hoverBoost * HOVER_SCALE_BOOST);
         }
         sp.needsTransform = activeTransform;
       }
 
-      // Brief ceramic emissive flash decay
+      // Brief ceramic emissive flash decay blended with hover glow
       if (sp.flash > 0) {
         sp.flash = Math.max(0, sp.flash - delta * 3.8);
       }
-      if (sp.flash !== sp.lastFlashApplied) {
-        sp.lastFlashApplied = sp.flash;
+      const targetEmissive = Math.max(
+        sp.flash * flashScale,
+        sp.hoverBoost * HOVER_EMISSIVE_INTENSITY
+      );
+      if (
+        Math.abs(targetEmissive - sp.lastEmissiveApplied) > 1e-4 ||
+        (targetEmissive === 0 && sp.lastEmissiveApplied !== 0)
+      ) {
+        sp.lastEmissiveApplied = targetEmissive;
         const mat = activeMats[key];
         if (mat) {
-          mat.emissiveIntensity = sp.flash * flashScale;
+          mat.emissiveIntensity = targetEmissive;
         }
       }
     }
   });
 
   const materials =
-    lowQuality && standardMaterialsRef.current
+    !mobileTier && lowQuality && standardMaterialsRef.current
       ? standardMaterialsRef.current
       : resources.materials;
 
   return (
     <>
-      {/* Studio lighting: warm hemisphere, soft directional key, gentle lavender point rim */}
+      {/* Studio lighting: warm hemisphere, soft directional key, gentle lavender point rim (desktop only) */}
       <hemisphereLight
         ref={hemiLightRef}
         color={resources.initial.hemiSky}
@@ -1030,14 +1194,16 @@ const SculptureCluster = memo(function SculptureCluster({
         color="#fff8ea"
         intensity={resources.initial.keyIntensity}
       />
-      <pointLight
-        ref={rimLightRef}
-        position={RIM_LIGHT_POSITION}
-        color={resources.initial.rim}
-        intensity={resources.initial.rimIntensity}
-        distance={14}
-        decay={2}
-      />
+      {!mobileTier && (
+        <pointLight
+          ref={rimLightRef}
+          position={RIM_LIGHT_POSITION}
+          color={resources.initial.rim}
+          intensity={resources.initial.rimIntensity}
+          distance={14}
+          decay={2}
+        />
+      )}
 
       <group ref={clusterRef}>
         {/* 1. Lavender Torus Knot — outer upper-left edge */}
@@ -1109,12 +1275,15 @@ export default function HeroScene({
   pointerRef,
   interactionRef,
   frameloop = "always",
+  mobileTier = false,
   onContextLost,
   onContextRestored,
   onReady,
   onDowngrade,
 }) {
-  const [dprCap, setDprCap] = useState(INITIAL_DPR_CAP);
+  const [dprCap, setDprCap] = useState(() =>
+    mobileTier ? MOBILE_DPR_CAP : DESKTOP_DPR_CAP
+  );
   const contextLostRef = useRef(false);
   const frameloopRef = useRef(frameloop);
   const cleanupContextListenersRef = useRef(null);
@@ -1138,7 +1307,7 @@ export default function HeroScene({
   }, []);
 
   const handleLowQuality = useCallback(() => {
-    setDprCap(1);
+    setDprCap(MOBILE_DPR_CAP);
   }, []);
 
   const handleCreated = useCallback(({ gl, scene, camera }) => {
@@ -1173,9 +1342,9 @@ export default function HeroScene({
 
   return (
     <Canvas
-      dpr={dprCap}
+      dpr={mobileTier ? MOBILE_DPR_CAP : dprCap}
       frameloop={frameloop}
-      gl={CANVAS_GL}
+      gl={mobileTier ? MOBILE_CANVAS_GL : DESKTOP_CANVAS_GL}
       camera={CANVAS_CAMERA}
       aria-hidden="true"
       style={CANVAS_STYLE}
@@ -1187,6 +1356,7 @@ export default function HeroScene({
         interactionRef={interactionRef}
         contextLostRef={contextLostRef}
         frameloopRef={frameloopRef}
+        mobileTier={mobileTier}
         onReady={onReady}
         onLowQuality={handleLowQuality}
         onDowngrade={onDowngrade}

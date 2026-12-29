@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
-import { gsap, SplitText, useGSAP } from "@/animations/gsapSetup.js";
+import { SplitText } from "gsap/SplitText";
+import { gsap, useGSAP } from "@/animations/gsapSetup.js";
 import { useReducedMotion } from "@/animations/useDeviceCapabilities.js";
+
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(SplitText);
+}
 
 function getTextKey(node) {
   if (node == null || typeof node === "boolean") return "";

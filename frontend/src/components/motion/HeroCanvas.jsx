@@ -9,10 +9,11 @@ import {
   useState,
 } from "react";
 import { useDeviceCapabilities } from "@/animations/useDeviceCapabilities.js";
+import { getDomFlags, subscribeDomFlags } from "@/animations/domFlags.js";
 import { HeroCanvasFallback } from "./HeroCanvasFallback.jsx";
 import { cn } from "@/lib/utils.js";
 
-// Dynamic-only import so mobile, reduced-motion, and low-core devices download 0 KB of Three.js
+// Dynamic-only import so reduced-motion, low-core, save-data, or low-memory devices download 0 KB of Three.js
 const LazyHeroScene = lazy(() => import("./HeroScene.jsx"));
 const TOUCH_PAN_Y_STYLE = { touchAction: "pan-y" };
 
@@ -51,7 +52,8 @@ export const HeroCanvas = memo(function HeroCanvas({
   tabHidden: tabHiddenProp,
   className = "",
 }) {
-  const { prefersReducedMotion } = useDeviceCapabilities();
+  const { isDesktopWidth, isFinePointer, prefersReducedMotion } =
+    useDeviceCapabilities();
   const wrapperRef = useRef(null);
   const restoreRafRef = useRef(null);
 
@@ -60,32 +62,35 @@ export const HeroCanvas = memo(function HeroCanvas({
   const [idleReady, setIdleReady] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [internalInView, setInternalInView] = useState(true);
-  const [internalTabHidden, setInternalTabHidden] = useState(() =>
-    typeof document !== "undefined"
-      ? document.visibilityState === "hidden"
-      : false
+  const [internalTabHidden, setInternalTabHidden] = useState(
+    () => getDomFlags().tabHidden
   );
   const [overlayBlocked, setOverlayBlocked] = useState(() => {
-    if (typeof document === "undefined") return false;
-    const root = document.documentElement;
-    return (
-      root.getAttribute("data-nav-menu-open") === "true" ||
-      root.getAttribute("data-chatbot-open") === "true" ||
-      root.getAttribute("data-sticky-buy-bar") === "true"
-    );
+    const flags = getDomFlags();
+    return flags.modalOpen || flags.stickyBuyBar;
   });
 
+  const isMobileTier = !isDesktopWidth || !isFinePointer;
   const coresOk =
     typeof navigator !== "undefined" &&
     (navigator.hardwareConcurrency ?? 4) >= 4;
-  // Mount real 3D Three.js on both desktop and mobile (falling back only on reduced-motion, low-core, FPS downgrade, or WebGL loss)
+  const saveData =
+    typeof navigator !== "undefined" && Boolean(navigator.connection?.saveData);
+  const lowMemory =
+    typeof navigator !== "undefined" &&
+    typeof navigator.deviceMemory === "number" &&
+    navigator.deviceMemory < 4;
+  // Mount real 3D Three.js on both desktop (full tier) and mobile (lightweight tier),
+  // falling back on reduced-motion, low-core, save-data, low-memory, FPS downgrade, or WebGL loss
   const canMount3D =
     !prefersReducedMotion &&
     coresOk &&
+    !saveData &&
+    !lowMemory &&
     !downgraded;
   const canRun3D = canMount3D && !contextLost;
 
-  // Reset readiness whenever 3D is gated off so resizing back >= 768px waits for first WebGL frame
+  // Reset readiness whenever 3D is gated off so re-enabling waits for first WebGL frame
   useEffect(() => {
     if (!canRun3D) {
       setSceneReady(false);
@@ -102,38 +107,18 @@ export const HeroCanvas = memo(function HeroCanvas({
     };
   }, []);
 
-  // Pause 3D frameloop while blocking root overlays are active
+  // Pause 3D frameloop while blocking root overlays are active or the tab is hidden
   useEffect(() => {
-    if (
-      typeof document === "undefined" ||
-      typeof MutationObserver === "undefined"
-    ) {
-      return undefined;
-    }
-
-    const root = document.documentElement;
-    const syncOverlay = () => {
-      setOverlayBlocked(
-        root.getAttribute("data-nav-menu-open") === "true" ||
-          root.getAttribute("data-chatbot-open") === "true" ||
-          root.getAttribute("data-sticky-buy-bar") === "true"
-      );
+    const syncFlags = (flags = getDomFlags()) => {
+      setOverlayBlocked(flags.modalOpen || flags.stickyBuyBar);
+      if (tabHiddenProp === undefined) {
+        setInternalTabHidden(flags.tabHidden);
+      }
     };
 
-    syncOverlay();
-
-    const observer = new MutationObserver(syncOverlay);
-    observer.observe(root, {
-      attributes: true,
-      attributeFilter: [
-        "data-nav-menu-open",
-        "data-chatbot-open",
-        "data-sticky-buy-bar",
-      ],
-    });
-
-    return () => observer.disconnect();
-  }, []);
+    syncFlags();
+    return subscribeDomFlags(syncFlags);
+  }, [tabHiddenProp]);
 
   // Defer 3D chunk hydration until browser is idle (650ms fallback) so hero LCP/entrance stays 60 FPS
   useEffect(() => {
@@ -184,21 +169,6 @@ export const HeroCanvas = memo(function HeroCanvas({
     return () => observer.disconnect();
   }, [inViewProp]);
 
-  // Internal visibilitychange fallback only when parent does not provide tabHidden
-  useEffect(() => {
-    if (tabHiddenProp !== undefined || typeof document === "undefined") {
-      return undefined;
-    }
-
-    const handleVisibilityChange = () => {
-      setInternalTabHidden(document.visibilityState === "hidden");
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [tabHiddenProp]);
-
   const handleContextLost = useCallback(() => {
     if (restoreRafRef.current !== null && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(restoreRafRef.current);
@@ -247,7 +217,7 @@ export const HeroCanvas = memo(function HeroCanvas({
         className
       )}
     >
-      {/* Lightweight SVG fallback shown while Three.js hydrates, on reduced-motion/low-core devices, or if WebGL downgrades */}
+      {/* Lightweight SVG fallback shown while Three.js hydrates, on reduced-motion/low-core/save-data/low-memory devices, or if WebGL downgrades */}
       <HeroCanvasFallback
         interactive={!sceneVisible}
         className={cn(
@@ -270,6 +240,7 @@ export const HeroCanvas = memo(function HeroCanvas({
                 pointerRef={pointerRef}
                 interactionRef={interactionRef}
                 frameloop={frameloop}
+                mobileTier={isMobileTier}
                 onContextLost={handleContextLost}
                 onContextRestored={handleContextRestored}
                 onReady={handleReady}

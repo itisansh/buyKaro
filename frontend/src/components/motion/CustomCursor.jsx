@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { gsap } from "@/animations/gsapSetup.js";
+import { getDomFlags, subscribeDomFlags } from "@/animations/domFlags.js";
 import { useDeviceCapabilities } from "@/animations/useDeviceCapabilities.js";
 
 const HIDE_SELECTOR = [
@@ -39,29 +40,9 @@ function shouldHideForElement(el) {
   return !isElementHidden(match);
 }
 
-function resolveCursorMode(target, clientX, clientY, skipDirectHideCheck = false) {
-  // Fast-path check on direct event target
+function resolveCursorMode(target, skipDirectHideCheck = false) {
   if (!skipDirectHideCheck && shouldHideForElement(target)) {
     return "hidden";
-  }
-
-  // Only inspect element stack under pointer when direct target wasn't matched by HIDE_SELECTOR
-  if (
-    typeof document !== "undefined" &&
-    typeof document.elementsFromPoint === "function" &&
-    Number.isFinite(clientX) &&
-    Number.isFinite(clientY)
-  ) {
-    const stack = document.elementsFromPoint(clientX, clientY);
-    for (let i = 0; i < stack.length; i += 1) {
-      const el = stack[i];
-      if (el === target || el === document.documentElement || el === document.body) {
-        continue;
-      }
-      if (shouldHideForElement(el)) {
-        return "hidden";
-      }
-    }
   }
 
   if (!target || typeof target.closest !== "function") {
@@ -198,8 +179,8 @@ export function CustomCursor() {
       applyMode("hidden", false);
     };
 
-    const syncFromTarget = (target, clientX, clientY, skipDirectHideCheck = false) => {
-      const nextMode = resolveCursorMode(target, clientX, clientY, skipDirectHideCheck);
+    const syncFromTarget = (target, skipDirectHideCheck = false) => {
+      const nextMode = resolveCursorMode(target, skipDirectHideCheck);
       if (nextMode === "hidden") {
         if (modeRef.current !== "hidden" || visibleRef.current) {
           modeRef.current = "hidden";
@@ -232,7 +213,7 @@ export function CustomCursor() {
 
       if (event.target !== lastTargetRef.current) {
         lastTargetRef.current = event.target;
-        syncFromTarget(event.target, event.clientX, event.clientY);
+        syncFromTarget(event.target);
       }
     };
 
@@ -249,7 +230,7 @@ export function CustomCursor() {
       }
       if (!visibleRef.current) return;
       lastTargetRef.current = event.target;
-      syncFromTarget(event.target, event.clientX, event.clientY, true);
+      syncFromTarget(event.target, true);
     };
 
     const handlePointerOut = (event) => {
@@ -273,13 +254,13 @@ export function CustomCursor() {
         }
         if (topEl !== lastTargetRef.current) {
           lastTargetRef.current = topEl;
-          syncFromTarget(topEl, x, y);
+          syncFromTarget(topEl);
         }
       });
     };
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
+    const handleDomFlags = (flags) => {
+      if (flags.tabHidden) {
         hideCursor();
       }
     };
@@ -290,7 +271,10 @@ export function CustomCursor() {
     window.addEventListener("scroll", handleScroll, { passive: true });
     document.addEventListener("mouseleave", hideCursor);
     window.addEventListener("blur", hideCursor);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const unsubscribeDomFlags = subscribeDomFlags(handleDomFlags);
+    if (getDomFlags().tabHidden) {
+      hideCursor();
+    }
 
     return () => {
       if (scrollRafId !== null) {
@@ -303,7 +287,7 @@ export function CustomCursor() {
       window.removeEventListener("scroll", handleScroll);
       document.removeEventListener("mouseleave", hideCursor);
       window.removeEventListener("blur", hideCursor);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      unsubscribeDomFlags();
       gsap.killTweensOf([ring, label]);
       visibleRef.current = false;
       modeRef.current = "default";

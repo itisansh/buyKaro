@@ -5,6 +5,7 @@ import helmet from "helmet";
 import MongoStore from "connect-mongo";
 import mongoose from "mongoose";
 import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 import productRoutes from "./routes/products.routes.js";
 import authRoutes from "./routes/auth.routes.js";
@@ -76,14 +77,19 @@ function createApp({ sessionSecret = process.env.SESSION_SECRET } = {}) {
 
   app.use(express.json({ limit: "16kb" }));
 
-  for (const path of privatePaths) {
-    app.use(path, setNoStore);
+  for (const privatePath of privatePaths) {
+    app.use(privatePath, setNoStore);
   }
 
-  // SPA routes served from frontend/dist
+  // SPA routes served from frontend/dist (always revalidate HTML; privatePaths already set no-store)
   app.get("/", (req, res) => res.redirect(302, "/home"));
-  for (const path of spaPaths) {
-    app.get(path, (req, res) => res.sendFile("index.html", { root: frontendDirectory }));
+  for (const routePath of spaPaths) {
+    app.get(routePath, (req, res) => {
+      if (!res.get("Cache-Control")) {
+        res.set("Cache-Control", "no-cache");
+      }
+      res.sendFile("index.html", { root: frontendDirectory });
+    });
   }
 
   // Keep legacy .html links redirecting to clean URLs
@@ -95,7 +101,16 @@ function createApp({ sessionSecret = process.env.SESSION_SECRET } = {}) {
     res.redirect(302, Number.isSafeInteger(id) && id > 0 ? `/products/${id}` : "/shop");
   });
 
-  app.use(express.static(frontendDirectory, { index: false }));
+  // Hashed Vite bundles get long-term immutable caching; non-hashed public files revalidate hourly
+  app.use(
+    "/assets",
+    express.static(path.join(frontendDirectory, "assets"), {
+      maxAge: "1y",
+      immutable: true,
+      index: false,
+    }),
+  );
+  app.use(express.static(frontendDirectory, { index: false, maxAge: "1h" }));
 
   // Configure session once before all API routes; persist to MongoDB when connected.
   const sessionOptions = {
