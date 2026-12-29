@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { useWeather } from "../../context/WeatherContext";
@@ -56,6 +64,33 @@ const FPS_WARMUP_FRAMES = 30;
 const FPS_SAMPLE_FRAMES = 90;
 const FPS_STEP1_THRESHOLD = 38;
 const FPS_STEP2_THRESHOLD = 28;
+const COLOR_EPS = 1e-4;
+
+const INITIAL_DPR_CAP = [1, 1.5];
+const CANVAS_GL = {
+  alpha: true,
+  antialias: true,
+  powerPreference: "high-performance",
+  preserveDrawingBuffer: false,
+};
+const CANVAS_CAMERA = { position: [0, 0, 7.2], fov: 38 };
+const CANVAS_STYLE = {
+  width: "100%",
+  height: "100%",
+  pointerEvents: "none",
+  touchAction: "pan-y",
+};
+const KEY_LIGHT_POSITION = [4.5, 5, 6];
+const RIM_LIGHT_POSITION = [-4.5, 2.5, 2.8];
+const KNOT_ROTATION = [0.35, 0.45, -0.2];
+const CREAM_BOX_ROTATION = [0.28, -0.34, 0.18];
+const BEAD_ROTATION = [0.2, 0.35, Math.PI * 0.34];
+const SCULPTURE_USER_DATA = {
+  knot: { sculptureKey: "knot" },
+  sphere: { sculptureKey: "sphere" },
+  creamBox: { sculptureKey: "creamBox" },
+  bead: { sculptureKey: "bead" },
+};
 
 // Viewport-proportional corner placements (fractions of halfWidth / halfHeight)
 // so shapes frame the hero edges cleanly with the center photo unobstructed
@@ -78,10 +113,19 @@ function createSpringState() {
     scaleVel: 0,
     flash: 0,
     lastFlashApplied: 0,
+    needsTransform: false,
   };
 }
 
-function FloatingGroup({
+function isColorNear(a, b) {
+  return (
+    Math.abs(a.r - b.r) < COLOR_EPS &&
+    Math.abs(a.g - b.g) < COLOR_EPS &&
+    Math.abs(a.b - b.b) < COLOR_EPS
+  );
+}
+
+const FloatingGroup = memo(function FloatingGroup({
   speed = 1.4,
   rotationIntensity = 0.38,
   floatIntensity = 0.24,
@@ -103,12 +147,17 @@ function FloatingGroup({
   });
 
   return <group ref={ref}>{children}</group>;
+});
+
+function getThemeName() {
+  if (typeof document === "undefined") return "light";
+  return document.documentElement.getAttribute("data-theme") === "dark"
+    ? "dark"
+    : "light";
 }
 
-function getThemePalette() {
-  if (typeof document === "undefined") return SCULPTURE_PALETTE.light;
-  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-  return isDark ? SCULPTURE_PALETTE.dark : SCULPTURE_PALETTE.light;
+function getThemePalette(themeName = getThemeName()) {
+  return themeName === "dark" ? SCULPTURE_PALETTE.dark : SCULPTURE_PALETTE.light;
 }
 
 function isThemeTransitioning() {
@@ -203,12 +252,12 @@ function applyDrift(ref, spec, halfW, halfH, progress) {
   );
 }
 
-function SculptureCluster({
+const SculptureCluster = memo(function SculptureCluster({
   scrollProgressRef,
   pointerRef,
   interactionRef,
   contextLostRef,
-  frameloop,
+  frameloopRef,
   onReady,
   onLowQuality,
   onDowngrade,
@@ -242,10 +291,11 @@ function SculptureCluster({
     bead: createSpringState(),
   });
 
-  // Reusable raycaster & math vectors (zero per-tap allocations)
+  // Reusable raycaster, math vectors & hit target list (zero per-tap allocations)
   const raycasterRef = useRef(null);
   const ndcVecRef = useRef(null);
   const projVecRef = useRef(null);
+  const hitTargetsRef = useRef([]);
   if (!raycasterRef.current) raycasterRef.current = new THREE.Raycaster();
   if (!ndcVecRef.current) ndcVecRef.current = new THREE.Vector2();
   if (!projVecRef.current) projVecRef.current = new THREE.Vector3();
@@ -256,13 +306,16 @@ function SculptureCluster({
 
   const internalPointerRef = useRef({ x: 0, y: 0 });
   const smoothedScrollRef = useRef(0);
+  const lastAppliedDriftRef = useRef({ scroll: -1, halfW: -1, halfH: -1 });
   const isMountedRef = useRef(false);
   const hasFiredReadyRef = useRef(false);
   const readyRafRef = useRef(null);
-  const frameloopRef = useRef(frameloop);
   const standardMaterialsRef = useRef(null);
   const activeMaterialsRef = useRef(null);
   const flashScaleRef = useRef(SCULPTURE_PALETTE.light.flashScale);
+  const themeTransitioningRef = useRef(false);
+  const paletteDirtyRef = useRef(false);
+  const lastThemeRef = useRef(null);
 
   const emitBurstRef = useRef(emitBurst);
   const launchBalloonRef = useRef(launchBalloon);
@@ -275,9 +328,31 @@ function SculptureCluster({
   const onLowQualityRef = useRef(onLowQuality);
   const onDowngradeRef = useRef(onDowngrade);
 
-  useEffect(() => {
-    frameloopRef.current = frameloop;
-  }, [frameloop]);
+  const impulseRefCallbacks = useMemo(
+    () =>
+      Object.fromEntries(
+        SCULPTURE_KEYS.map((key) => [
+          key,
+          (el) => {
+            impulseRefs.current[key] = el;
+          },
+        ])
+      ),
+    []
+  );
+
+  const meshRefCallbacks = useMemo(
+    () =>
+      Object.fromEntries(
+        SCULPTURE_KEYS.map((key) => [
+          key,
+          (el) => {
+            meshRefs.current[key] = el;
+          },
+        ])
+      ),
+    []
+  );
 
   useEffect(() => {
     emitBurstRef.current = emitBurst;
@@ -367,9 +442,12 @@ function SculptureCluster({
       camera.updateMatrixWorld();
       clusterRef.current?.updateMatrixWorld(true);
 
-      const targets = SCULPTURE_KEYS.map((key) => meshRefs.current[key]).filter(
-        Boolean
-      );
+      const targets = hitTargetsRef.current;
+      targets.length = 0;
+      for (const key of SCULPTURE_KEYS) {
+        const mesh = meshRefs.current[key];
+        if (mesh) targets.push(mesh);
+      }
       if (targets.length === 0) return false;
 
       const raycaster = raycasterRef.current;
@@ -415,6 +493,7 @@ function SculptureCluster({
         spring.scaleVel = Math.min(spring.scaleVel + 2.4, 4.2);
         spring.flash = 1;
       }
+      spring.needsTransform = true;
 
       // Project hit world position to viewport screen coords so FxOverlayCanvas escapes hero overflow-hidden
       const proj = projVecRef.current;
@@ -455,7 +534,7 @@ function SculptureCluster({
     };
   }, [gl, camera, interactionRef, contextLostRef]);
 
-  const snapPaletteToTargets = () => {
+  const snapPaletteToTargets = useCallback(() => {
     const activeMats = activeMaterialsRef.current || resources.materials;
     const { targets } = resources;
 
@@ -481,9 +560,10 @@ function SculptureCluster({
       rimLightRef.current.color.copy(targets.rim);
       rimLightRef.current.intensity = targets.rimIntensity;
     }
-  };
+    paletteDirtyRef.current = false;
+  }, [resources]);
 
-  // Sync dark/light palette targets via MutationObserver
+  // Sync dark/light palette targets & theme-transition flag via MutationObserver
   // Snap + single manual render on VT transitions or while paused off-screen (frameloop === "never")
   useEffect(() => {
     if (
@@ -494,23 +574,36 @@ function SculptureCluster({
     }
 
     const syncTargets = () => {
-      const next = getThemePalette();
-      const { targets } = resources;
-      targets.knot.set(next.knot);
-      targets.sphere.set(next.sphere);
-      targets.creamBox.set(next.creamBox);
-      targets.bead.set(next.bead);
-      targets.emissive.set(next.emissive);
-      targets.rim.set(next.rim);
-      targets.hemiSky.set(next.hemiSky);
-      targets.hemiGround.set(next.hemiGround);
-      targets.hemiIntensity = next.hemiIntensity;
-      targets.keyIntensity = next.keyIntensity;
-      targets.rimIntensity = next.rimIntensity;
-      targets.flashScale = next.flashScale;
-      flashScaleRef.current = next.flashScale;
+      const transitioning = isThemeTransitioning();
+      themeTransitioningRef.current = transitioning;
 
-      if (isThemeTransitioning() || frameloopRef.current === "never") {
+      const themeName = getThemeName();
+      const themeChanged = themeName !== lastThemeRef.current;
+
+      if (themeChanged) {
+        lastThemeRef.current = themeName;
+        const next = getThemePalette(themeName);
+        const { targets } = resources;
+        targets.knot.set(next.knot);
+        targets.sphere.set(next.sphere);
+        targets.creamBox.set(next.creamBox);
+        targets.bead.set(next.bead);
+        targets.emissive.set(next.emissive);
+        targets.rim.set(next.rim);
+        targets.hemiSky.set(next.hemiSky);
+        targets.hemiGround.set(next.hemiGround);
+        targets.hemiIntensity = next.hemiIntensity;
+        targets.keyIntensity = next.keyIntensity;
+        targets.rimIntensity = next.rimIntensity;
+        targets.flashScale = next.flashScale;
+        flashScaleRef.current = next.flashScale;
+        paletteDirtyRef.current = true;
+      }
+
+      if (
+        (transitioning && paletteDirtyRef.current) ||
+        (themeChanged && frameloopRef.current === "never")
+      ) {
         snapPaletteToTargets();
         if (hasFiredReadyRef.current && !contextLostRef.current) {
           try {
@@ -527,27 +620,33 @@ function SculptureCluster({
     const observer = new MutationObserver(syncTargets);
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme"],
+      attributeFilter: ["data-theme", "data-theme-transitioning"],
     });
 
     return () => observer.disconnect();
-  }, [gl, scene, camera, resources, contextLostRef]);
+  }, [gl, scene, camera, resources, contextLostRef, frameloopRef, snapPaletteToTargets]);
 
   // Fallback pointer tracking only when HeroSection does not pass a shared pointerRef
   useEffect(() => {
     if (pointerRef || typeof window === "undefined") return undefined;
 
+    let cachedW = window.innerWidth || 1;
+    let cachedH = window.innerHeight || 1;
+
+    const handleResize = () => {
+      cachedW = window.innerWidth || 1;
+      cachedH = window.innerHeight || 1;
+    };
+
     const handlePointerMove = (event) => {
       if (event.pointerType === "touch") return;
-      const w = window.innerWidth || 1;
-      const h = window.innerHeight || 1;
       internalPointerRef.current.x = THREE.MathUtils.clamp(
-        (event.clientX / w - 0.5) * 2,
+        (event.clientX / cachedW - 0.5) * 2,
         -1,
         1
       );
       internalPointerRef.current.y = THREE.MathUtils.clamp(
-        (event.clientY / h - 0.5) * 2,
+        (event.clientY / cachedH - 0.5) * 2,
         -1,
         1
       );
@@ -558,6 +657,7 @@ function SculptureCluster({
       internalPointerRef.current.y = 0;
     };
 
+    window.addEventListener("resize", handleResize, { passive: true });
     window.addEventListener("pointermove", handlePointerMove, {
       passive: true,
     });
@@ -569,6 +669,7 @@ function SculptureCluster({
     window.addEventListener("blur", handlePointerLeave, { passive: true });
 
     return () => {
+      window.removeEventListener("resize", handleResize);
       window.removeEventListener("pointermove", handlePointerMove);
       document.documentElement.removeEventListener(
         "pointerleave",
@@ -618,6 +719,18 @@ function SculptureCluster({
     1.15
   );
 
+  // Sync corner drift positions on mount and viewport resize without passing volatile JSX position arrays
+  useLayoutEffect(() => {
+    const scrollP = smoothedScrollRef.current;
+    applyDrift(knotDriftRef, LAYOUT.knot, halfW, halfH, scrollP);
+    applyDrift(sphereDriftRef, LAYOUT.sphere, halfW, halfH, scrollP);
+    applyDrift(creamBoxDriftRef, LAYOUT.creamBox, halfW, halfH, scrollP);
+    applyDrift(beadDriftRef, LAYOUT.bead, halfW, halfH, scrollP);
+    lastAppliedDriftRef.current.scroll = scrollP;
+    lastAppliedDriftRef.current.halfW = halfW;
+    lastAppliedDriftRef.current.halfH = halfH;
+  }, [halfW, halfH]);
+
   useFrame((_, rawDelta) => {
     // Fire onReady once the first WebGL frame runs so HeroCanvas can cross-fade in smoothly
     if (!hasFiredReadyRef.current) {
@@ -631,7 +744,7 @@ function SculptureCluster({
     // Adaptive FPS Governor: skip initial warmup frames so shader compile never downgrades 3D
     const gov = governorRef.current;
     if (
-      frameloop === "always" &&
+      frameloopRef.current === "always" &&
       gov.stage < 2 &&
       rawDelta > 0 &&
       rawDelta < 0.25
@@ -659,6 +772,7 @@ function SculptureCluster({
                 };
               }
               activeMaterialsRef.current = standardMaterialsRef.current;
+              paletteDirtyRef.current = true;
               setLowQuality(true);
               onLowQualityRef.current?.();
               gov.stage = 1;
@@ -680,49 +794,85 @@ function SculptureCluster({
     }
 
     const delta = Math.min(rawDelta, 0.05);
-    const snap = isThemeTransitioning();
-    const colorLerp = snap ? 1 : 1 - Math.exp(-delta * 6);
+    const snap = themeTransitioningRef.current;
     const motionLerp = 1 - Math.exp(-delta * 4.5);
 
     const activeMats = activeMaterialsRef.current || resources.materials;
     const { targets } = resources;
 
-    // 1. Sync ceramic materials & studio lights (instant snap during View Transition, smooth otherwise)
-    if (snap) {
-      snapPaletteToTargets();
-    } else {
-      activeMats.knot.color.lerp(targets.knot, colorLerp);
-      activeMats.sphere.color.lerp(targets.sphere, colorLerp);
-      activeMats.creamBox.color.lerp(targets.creamBox, colorLerp);
-      activeMats.bead.color.lerp(targets.bead, colorLerp);
+    // 1. Sync ceramic materials & studio lights only while converging (zero DOM reads per frame)
+    if (paletteDirtyRef.current) {
+      if (snap) {
+        snapPaletteToTargets();
+      } else {
+        const colorLerp = 1 - Math.exp(-delta * 6);
+        activeMats.knot.color.lerp(targets.knot, colorLerp);
+        activeMats.sphere.color.lerp(targets.sphere, colorLerp);
+        activeMats.creamBox.color.lerp(targets.creamBox, colorLerp);
+        activeMats.bead.color.lerp(targets.bead, colorLerp);
 
-      for (const key of SCULPTURE_KEYS) {
-        activeMats[key].emissive.lerp(targets.emissive, colorLerp);
-      }
+        let converged =
+          isColorNear(activeMats.knot.color, targets.knot) &&
+          isColorNear(activeMats.sphere.color, targets.sphere) &&
+          isColorNear(activeMats.creamBox.color, targets.creamBox) &&
+          isColorNear(activeMats.bead.color, targets.bead);
 
-      if (hemiLightRef.current) {
-        hemiLightRef.current.color.lerp(targets.hemiSky, colorLerp);
-        hemiLightRef.current.groundColor.lerp(targets.hemiGround, colorLerp);
-        hemiLightRef.current.intensity = THREE.MathUtils.lerp(
-          hemiLightRef.current.intensity,
-          targets.hemiIntensity,
-          colorLerp
-        );
-      }
-      if (keyLightRef.current) {
-        keyLightRef.current.intensity = THREE.MathUtils.lerp(
-          keyLightRef.current.intensity,
-          targets.keyIntensity,
-          colorLerp
-        );
-      }
-      if (rimLightRef.current) {
-        rimLightRef.current.color.lerp(targets.rim, colorLerp);
-        rimLightRef.current.intensity = THREE.MathUtils.lerp(
-          rimLightRef.current.intensity,
-          targets.rimIntensity,
-          colorLerp
-        );
+        for (const key of SCULPTURE_KEYS) {
+          activeMats[key].emissive.lerp(targets.emissive, colorLerp);
+          if (converged && !isColorNear(activeMats[key].emissive, targets.emissive)) {
+            converged = false;
+          }
+        }
+
+        if (hemiLightRef.current) {
+          hemiLightRef.current.color.lerp(targets.hemiSky, colorLerp);
+          hemiLightRef.current.groundColor.lerp(targets.hemiGround, colorLerp);
+          hemiLightRef.current.intensity = THREE.MathUtils.lerp(
+            hemiLightRef.current.intensity,
+            targets.hemiIntensity,
+            colorLerp
+          );
+          if (
+            converged &&
+            (!isColorNear(hemiLightRef.current.color, targets.hemiSky) ||
+              !isColorNear(hemiLightRef.current.groundColor, targets.hemiGround) ||
+              Math.abs(hemiLightRef.current.intensity - targets.hemiIntensity) >= COLOR_EPS)
+          ) {
+            converged = false;
+          }
+        }
+        if (keyLightRef.current) {
+          keyLightRef.current.intensity = THREE.MathUtils.lerp(
+            keyLightRef.current.intensity,
+            targets.keyIntensity,
+            colorLerp
+          );
+          if (
+            converged &&
+            Math.abs(keyLightRef.current.intensity - targets.keyIntensity) >= COLOR_EPS
+          ) {
+            converged = false;
+          }
+        }
+        if (rimLightRef.current) {
+          rimLightRef.current.color.lerp(targets.rim, colorLerp);
+          rimLightRef.current.intensity = THREE.MathUtils.lerp(
+            rimLightRef.current.intensity,
+            targets.rimIntensity,
+            colorLerp
+          );
+          if (
+            converged &&
+            (!isColorNear(rimLightRef.current.color, targets.rim) ||
+              Math.abs(rimLightRef.current.intensity - targets.rimIntensity) >= COLOR_EPS)
+          ) {
+            converged = false;
+          }
+        }
+
+        if (converged) {
+          snapPaletteToTargets();
+        }
       }
     }
 
@@ -730,19 +880,22 @@ function SculptureCluster({
     const activePointer = pointerRef?.current ?? internalPointerRef.current;
     const px = THREE.MathUtils.clamp(activePointer.x || 0, -1, 1);
     const py = THREE.MathUtils.clamp(activePointer.y || 0, -1, 1);
-    if (clusterRef.current) {
+    const cluster = clusterRef.current;
+    if (cluster) {
       const targetRotY = px * MAX_TILT_RAD;
       const targetRotX = py * MAX_TILT_RAD;
-      clusterRef.current.rotation.y = THREE.MathUtils.lerp(
-        clusterRef.current.rotation.y,
-        targetRotY,
-        motionLerp
-      );
-      clusterRef.current.rotation.x = THREE.MathUtils.lerp(
-        clusterRef.current.rotation.x,
-        targetRotX,
-        motionLerp
-      );
+      const diffY = targetRotY - cluster.rotation.y;
+      const diffX = targetRotX - cluster.rotation.x;
+      if (Math.abs(diffY) > 1e-4 || Math.abs(diffX) > 1e-4) {
+        cluster.rotation.y =
+          Math.abs(diffY) < 1e-4
+            ? targetRotY
+            : cluster.rotation.y + diffY * motionLerp;
+        cluster.rotation.x =
+          Math.abs(diffX) < 1e-4
+            ? targetRotX
+            : cluster.rotation.x + diffX * motionLerp;
+      }
     }
 
     // 3. Radial outward drift driven by external scrollProgressRef (zero React re-renders)
@@ -752,23 +905,34 @@ function SculptureCluster({
       0,
       1
     );
-    smoothedScrollRef.current = THREE.MathUtils.lerp(
-      smoothedScrollRef.current,
-      clampedProgress,
-      motionLerp
-    );
+    const scrollDiff = clampedProgress - smoothedScrollRef.current;
+    if (Math.abs(scrollDiff) > 1e-4) {
+      smoothedScrollRef.current =
+        smoothedScrollRef.current + scrollDiff * motionLerp;
+    } else if (smoothedScrollRef.current !== clampedProgress) {
+      smoothedScrollRef.current = clampedProgress;
+    }
     const scrollP = smoothedScrollRef.current;
-
-    applyDrift(knotDriftRef, LAYOUT.knot, halfW, halfH, scrollP);
-    applyDrift(sphereDriftRef, LAYOUT.sphere, halfW, halfH, scrollP);
-    applyDrift(creamBoxDriftRef, LAYOUT.creamBox, halfW, halfH, scrollP);
-    applyDrift(beadDriftRef, LAYOUT.bead, halfW, halfH, scrollP);
+    const lastDrift = lastAppliedDriftRef.current;
+    if (
+      lastDrift.scroll !== scrollP ||
+      lastDrift.halfW !== halfW ||
+      lastDrift.halfH !== halfH
+    ) {
+      applyDrift(knotDriftRef, LAYOUT.knot, halfW, halfH, scrollP);
+      applyDrift(sphereDriftRef, LAYOUT.sphere, halfW, halfH, scrollP);
+      applyDrift(creamBoxDriftRef, LAYOUT.creamBox, halfW, halfH, scrollP);
+      applyDrift(beadDriftRef, LAYOUT.bead, halfW, halfH, scrollP);
+      lastDrift.scroll = scrollP;
+      lastDrift.halfW = halfW;
+      lastDrift.halfH = halfH;
+    }
 
     // 4. Per-sculpture damped spring impulses (tap hop, spin, scale pop, emissive flash)
     const flashScale = flashScaleRef.current;
     for (const key of SCULPTURE_KEYS) {
       const sp = springsRef.current[key];
-      const group = impulseRefs.current[key];
+      let activeTransform = false;
 
       // Vertical hop spring
       if (Math.abs(sp.offsetY) > 1e-4 || Math.abs(sp.velY) > 1e-4) {
@@ -778,6 +942,8 @@ function SculptureCluster({
         if (Math.abs(sp.offsetY) < 1e-4 && Math.abs(sp.velY) < 1e-3) {
           sp.offsetY = 0;
           sp.velY = 0;
+        } else {
+          activeTransform = true;
         }
       }
 
@@ -796,10 +962,14 @@ function SculptureCluster({
         if (Math.abs(sp.rotY) < 1e-4 && Math.abs(sp.angVelY) < 1e-3) {
           sp.rotY = 0;
           sp.angVelY = 0;
+        } else {
+          activeTransform = true;
         }
         if (Math.abs(sp.rotX) < 1e-4 && Math.abs(sp.angVelX) < 1e-3) {
           sp.rotX = 0;
           sp.angVelX = 0;
+        } else {
+          activeTransform = true;
         }
       }
 
@@ -811,13 +981,19 @@ function SculptureCluster({
         if (Math.abs(sp.scalePop) < 1e-4 && Math.abs(sp.scaleVel) < 1e-3) {
           sp.scalePop = 0;
           sp.scaleVel = 0;
+        } else {
+          activeTransform = true;
         }
       }
 
-      if (group) {
-        group.position.y = sp.offsetY;
-        group.rotation.set(sp.rotX, sp.rotY, 0);
-        group.scale.setScalar(1 + sp.scalePop);
+      if (activeTransform || sp.needsTransform) {
+        const group = impulseRefs.current[key];
+        if (group) {
+          group.position.y = sp.offsetY;
+          group.rotation.set(sp.rotX, sp.rotY, 0);
+          group.scale.setScalar(1 + sp.scalePop);
+        }
+        sp.needsTransform = activeTransform;
       }
 
       // Brief ceramic emissive flash decay
@@ -850,13 +1026,13 @@ function SculptureCluster({
       />
       <directionalLight
         ref={keyLightRef}
-        position={[4.5, 5, 6]}
+        position={KEY_LIGHT_POSITION}
         color="#fff8ea"
         intensity={resources.initial.keyIntensity}
       />
       <pointLight
         ref={rimLightRef}
-        position={[-4.5, 2.5, 2.8]}
+        position={RIM_LIGHT_POSITION}
         color={resources.initial.rim}
         intensity={resources.initial.rimIntensity}
         distance={14}
@@ -865,40 +1041,28 @@ function SculptureCluster({
 
       <group ref={clusterRef}>
         {/* 1. Lavender Torus Knot — outer upper-left edge */}
-        <group
-          ref={knotDriftRef}
-          position={[LAYOUT.knot.x * halfW, LAYOUT.knot.y * halfH, LAYOUT.knot.z]}
-          scale={pieceScale}
-        >
+        <group ref={knotDriftRef} scale={pieceScale}>
           <FloatingGroup speed={1.35} rotationIntensity={0.4} floatIntensity={0.22} phase={0.2}>
-            <group ref={(el) => { impulseRefs.current.knot = el; }}>
+            <group ref={impulseRefCallbacks.knot}>
               <mesh
-                ref={(el) => { meshRefs.current.knot = el; }}
-                userData={{ sculptureKey: "knot" }}
+                ref={meshRefCallbacks.knot}
+                userData={SCULPTURE_USER_DATA.knot}
                 geometry={resources.geometries.knot}
                 material={materials.knot}
                 scale={0.56}
-                rotation={[0.35, 0.45, -0.2]}
+                rotation={KNOT_ROTATION}
               />
             </group>
           </FloatingGroup>
         </group>
 
         {/* 2. Soft Sage Sphere — outer lower-left edge */}
-        <group
-          ref={sphereDriftRef}
-          position={[
-            LAYOUT.sphere.x * halfW,
-            LAYOUT.sphere.y * halfH,
-            LAYOUT.sphere.z,
-          ]}
-          scale={pieceScale}
-        >
+        <group ref={sphereDriftRef} scale={pieceScale}>
           <FloatingGroup speed={1.2} rotationIntensity={0.3} floatIntensity={0.2} phase={1.7}>
-            <group ref={(el) => { impulseRefs.current.sphere = el; }}>
+            <group ref={impulseRefCallbacks.sphere}>
               <mesh
-                ref={(el) => { meshRefs.current.sphere = el; }}
-                userData={{ sculptureKey: "sphere" }}
+                ref={meshRefCallbacks.sphere}
+                userData={SCULPTURE_USER_DATA.sphere}
                 geometry={resources.geometries.sphere}
                 material={materials.sphere}
               />
@@ -907,42 +1071,30 @@ function SculptureCluster({
         </group>
 
         {/* 3. Cream Rounded Pill — outer lower-right edge */}
-        <group
-          ref={creamBoxDriftRef}
-          position={[
-            LAYOUT.creamBox.x * halfW,
-            LAYOUT.creamBox.y * halfH,
-            LAYOUT.creamBox.z,
-          ]}
-          scale={pieceScale}
-        >
+        <group ref={creamBoxDriftRef} scale={pieceScale}>
           <FloatingGroup speed={1.45} rotationIntensity={0.42} floatIntensity={0.22} phase={3.1}>
-            <group ref={(el) => { impulseRefs.current.creamBox = el; }}>
+            <group ref={impulseRefCallbacks.creamBox}>
               <mesh
-                ref={(el) => { meshRefs.current.creamBox = el; }}
-                userData={{ sculptureKey: "creamBox" }}
+                ref={meshRefCallbacks.creamBox}
+                userData={SCULPTURE_USER_DATA.creamBox}
                 geometry={resources.geometries.creamBox}
                 material={materials.creamBox}
-                rotation={[0.28, -0.34, 0.18]}
+                rotation={CREAM_BOX_ROTATION}
               />
             </group>
           </FloatingGroup>
         </group>
 
         {/* 4. Lilac Accent Capsule — bottom-center edge */}
-        <group
-          ref={beadDriftRef}
-          position={[LAYOUT.bead.x * halfW, LAYOUT.bead.y * halfH, LAYOUT.bead.z]}
-          scale={pieceScale}
-        >
+        <group ref={beadDriftRef} scale={pieceScale}>
           <FloatingGroup speed={1.55} rotationIntensity={0.45} floatIntensity={0.18} phase={4.6}>
-            <group ref={(el) => { impulseRefs.current.bead = el; }}>
+            <group ref={impulseRefCallbacks.bead}>
               <mesh
-                ref={(el) => { meshRefs.current.bead = el; }}
-                userData={{ sculptureKey: "bead" }}
+                ref={meshRefCallbacks.bead}
+                userData={SCULPTURE_USER_DATA.bead}
                 geometry={resources.geometries.bead}
                 material={materials.bead}
-                rotation={[0.2, 0.35, Math.PI * 0.34]}
+                rotation={BEAD_ROTATION}
               />
             </group>
           </FloatingGroup>
@@ -950,7 +1102,7 @@ function SculptureCluster({
       </group>
     </>
   );
-}
+});
 
 export default function HeroScene({
   scrollProgressRef,
@@ -962,11 +1114,16 @@ export default function HeroScene({
   onReady,
   onDowngrade,
 }) {
-  const [dprCap, setDprCap] = useState([1, 1.5]);
+  const [dprCap, setDprCap] = useState(INITIAL_DPR_CAP);
   const contextLostRef = useRef(false);
+  const frameloopRef = useRef(frameloop);
   const cleanupContextListenersRef = useRef(null);
   const onContextLostRef = useRef(onContextLost);
   const onContextRestoredRef = useRef(onContextRestored);
+
+  useLayoutEffect(() => {
+    frameloopRef.current = frameloop;
+  }, [frameloop]);
 
   useEffect(() => {
     onContextLostRef.current = onContextLost;
@@ -978,6 +1135,10 @@ export default function HeroScene({
       cleanupContextListenersRef.current?.();
       cleanupContextListenersRef.current = null;
     };
+  }, []);
+
+  const handleLowQuality = useCallback(() => {
+    setDprCap(1);
   }, []);
 
   const handleCreated = useCallback(({ gl, scene, camera }) => {
@@ -1014,20 +1175,10 @@ export default function HeroScene({
     <Canvas
       dpr={dprCap}
       frameloop={frameloop}
-      gl={{
-        alpha: true,
-        antialias: true,
-        powerPreference: "high-performance",
-        preserveDrawingBuffer: false,
-      }}
-      camera={{ position: [0, 0, 7.2], fov: 38 }}
+      gl={CANVAS_GL}
+      camera={CANVAS_CAMERA}
       aria-hidden="true"
-      style={{
-        width: "100%",
-        height: "100%",
-        pointerEvents: "none",
-        touchAction: "pan-y",
-      }}
+      style={CANVAS_STYLE}
       onCreated={handleCreated}
     >
       <SculptureCluster
@@ -1035,9 +1186,9 @@ export default function HeroScene({
         pointerRef={pointerRef}
         interactionRef={interactionRef}
         contextLostRef={contextLostRef}
-        frameloop={frameloop}
+        frameloopRef={frameloopRef}
         onReady={onReady}
-        onLowQuality={() => setDprCap(1)}
+        onLowQuality={handleLowQuality}
         onDowngrade={onDowngrade}
       />
     </Canvas>

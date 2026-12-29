@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Sparkles } from "lucide-react";
 import { SafeImage } from "./SafeImage.jsx";
@@ -24,7 +24,7 @@ const DEFAULT_HERO_CHIPS = [
   {
     category: "Electronics",
     positionClass: "top-4 left-4 md:top-7 md:left-5",
-    rotateDeg: -3.5,
+    rotateStyle: { transform: "rotate(-3.5deg)" },
     floatY: -4,
     floatDuration: 5.2,
     floatDelay: 0.1,
@@ -32,7 +32,7 @@ const DEFAULT_HERO_CHIPS = [
   {
     category: "Footwear",
     positionClass: "top-[42%] left-4 md:top-[44%] md:left-6",
-    rotateDeg: 3,
+    rotateStyle: { transform: "rotate(3deg)" },
     floatY: 4,
     floatDuration: 5.8,
     floatDelay: 0.45,
@@ -40,7 +40,7 @@ const DEFAULT_HERO_CHIPS = [
   {
     category: "Kitchen",
     positionClass: "bottom-14 right-4 md:bottom-[100px] md:right-6 lg:bottom-[76px]",
-    rotateDeg: -2.5,
+    rotateStyle: { transform: "rotate(-2.5deg)" },
     floatY: -4,
     floatDuration: 5.4,
     floatDelay: 0.25,
@@ -48,7 +48,7 @@ const DEFAULT_HERO_CHIPS = [
   {
     category: "Furniture",
     positionClass: "bottom-4 right-4 md:bottom-14 md:right-4 lg:bottom-6 lg:right-8",
-    rotateDeg: 4,
+    rotateStyle: { transform: "rotate(4deg)" },
     floatY: 4,
     floatDuration: 6.0,
     floatDelay: 0.6,
@@ -60,6 +60,29 @@ const MARQUEE_ITEMS = [
   { text: "better days", outline: true },
   { text: "everyday prices", outline: false },
 ];
+
+const MARQUEE_TEXT_STYLE = {
+  fontFamily: "var(--font-display)",
+  fontSize: "clamp(2rem, 4.8vw, 3.75rem)",
+  lineHeight: 1.05,
+};
+
+const MARQUEE_TEXT_OUTLINE_STYLE = {
+  ...MARQUEE_TEXT_STYLE,
+  color: "transparent",
+  WebkitTextStroke: "1.25px var(--text)",
+};
+
+const MARQUEE_STAR_STYLE = {
+  fontSize: "clamp(1.25rem, 2.4vw, 1.9rem)",
+};
+
+const SEAL_SPIN_STYLE = {
+  animation: "bk-spin 15s linear infinite",
+};
+
+const BLOCKING_TAP_SELECTOR =
+  'button, a, [role="button"], input, select, textarea, [data-hero-ornament]';
 
 export function HeroSection({
   onSelectCategory,
@@ -76,7 +99,6 @@ export function HeroSection({
       ? document.visibilityState === "hidden"
       : false
   );
-  const [sealHovered, setSealHovered] = useState(false);
 
   const heroRef = useRef(null);
   const heroContentRef = useRef(null);
@@ -87,6 +109,8 @@ export function HeroSection({
   const heroBadgeMouseRef = useRef(null);
   const heroBadgeFloatRef = useRef(null);
   const heroBadgePopRef = useRef(null);
+  const sealSvgRef = useRef(null);
+  const sealHoveredRef = useRef(false);
   const heroChipsMouseRef = useRef(null);
   const underlinePathRef = useRef(null);
   const ctaWrapRef = useRef(null);
@@ -97,6 +121,7 @@ export function HeroSection({
   const floatTweensRef = useRef([]);
   const inViewRef = useRef(inView);
   const tabHiddenRef = useRef(tabHidden);
+  const reducedMotionRef = useRef(reducedMotion);
 
   const visibleChips = useMemo(() => {
     if (!Array.isArray(categories) || categories.length === 0) {
@@ -143,10 +168,11 @@ export function HeroSection({
     return () => observer.disconnect();
   }, []);
 
-  // Play/pause ambient float tweens based on viewport + tab visibility
+  // Play/pause ambient float tweens and starburst seal spin based on viewport + tab visibility
   useEffect(() => {
     inViewRef.current = inView;
     tabHiddenRef.current = tabHidden;
+    reducedMotionRef.current = reducedMotion;
     const shouldRun = inView && !tabHidden && !reducedMotion;
     floatTweensRef.current.forEach((tween) => {
       if (shouldRun) {
@@ -155,6 +181,10 @@ export function HeroSection({
         tween.pause();
       }
     });
+    if (sealSvgRef.current && !reducedMotion) {
+      sealSvgRef.current.style.animationPlayState =
+        shouldRun && !sealHoveredRef.current ? "running" : "paused";
+    }
   }, [inView, tabHidden, reducedMotion]);
 
   // Single hero entrance choreography (<= 1.3s) + scroll parallax + ambient floats
@@ -467,7 +497,7 @@ export function HeroSection({
       capture: true,
     });
     window.addEventListener("resize", invalidateRect, { passive: true });
-    window.addEventListener("blur", handleReset);
+    window.addEventListener("blur", handleReset, { passive: true });
 
     return () => {
       hero.removeEventListener("pointerenter", handleEnter);
@@ -484,9 +514,30 @@ export function HeroSection({
     };
   }, [reducedMotion, isFinePointer]);
 
-  const sealPlaying = !reducedMotion && inView && !tabHidden && !sealHovered;
+  const handleSealMouseEnter = useCallback(() => {
+    sealHoveredRef.current = true;
+    if (sealSvgRef.current && !reducedMotionRef.current) {
+      sealSvgRef.current.style.animationPlayState = "paused";
+    }
+  }, []);
 
-  const handleHeroPhotoPointerDown = (event) => {
+  const handleSealMouseLeave = useCallback(() => {
+    sealHoveredRef.current = false;
+    if (sealSvgRef.current && !reducedMotionRef.current) {
+      sealSvgRef.current.style.animationPlayState =
+        inViewRef.current && !tabHiddenRef.current ? "running" : "paused";
+    }
+  }, []);
+
+  const handleChipClick = useCallback(
+    (event) => {
+      const category = event.currentTarget.dataset.category;
+      if (category) onSelectCategory?.(category);
+    },
+    [onSelectCategory]
+  );
+
+  const handleHeroPhotoPointerDown = useCallback((event) => {
     if (
       event.button !== undefined &&
       event.button !== 0 &&
@@ -494,11 +545,7 @@ export function HeroSection({
     ) {
       return;
     }
-    if (
-      event.target?.closest?.(
-        'button, a, [role="button"], input, select, textarea, [data-hero-ornament]'
-      )
-    ) {
+    if (event.target?.closest?.(BLOCKING_TAP_SELECTOR)) {
       return;
     }
     if (typeof document !== "undefined") {
@@ -529,16 +576,17 @@ export function HeroSection({
       clientY: event.clientY,
       isDoubleTap,
     });
-  };
+  }, []);
 
   const renderChipButton = (chip, compact = false) => {
     const isActive = activeCategory === chip.category;
     return (
       <button
         type="button"
+        data-category={chip.category}
         aria-pressed={isActive}
-        onClick={() => onSelectCategory?.(chip.category)}
-        style={{ transform: `rotate(${chip.rotateDeg}deg)` }}
+        onClick={handleChipClick}
+        style={chip.rotateStyle}
         className={cn(
           "pointer-events-auto rounded-full border-[1.5px] border-[var(--text)] font-semibold tracking-wide transition-transform duration-150 hover:scale-105 active:scale-[0.96] motion-reduce:transition-none",
           compact
@@ -674,21 +722,15 @@ export function HeroSection({
                 <div
                   ref={heroBadgePopRef}
                   aria-hidden="true"
-                  onMouseEnter={() => setSealHovered(true)}
-                  onMouseLeave={() => setSealHovered(false)}
+                  onMouseEnter={handleSealMouseEnter}
+                  onMouseLeave={handleSealMouseLeave}
                   className="pointer-events-auto relative flex h-16 w-16 items-center justify-center rounded-full border-[1.5px] border-[#292923]/85 bg-primary text-primary-foreground shadow-[3px_3px_0_rgba(41,41,35,0.85)] sm:h-24 sm:w-24 md:h-24 md:w-24 lg:h-[116px] lg:w-[116px]"
                 >
                   <svg
+                    ref={sealSvgRef}
                     viewBox="0 0 140 140"
                     className="h-full w-full"
-                    style={
-                      reducedMotion
-                        ? undefined
-                        : {
-                            animation: "bk-spin 15s linear infinite",
-                            animationPlayState: sealPlaying ? "running" : "paused",
-                          }
-                    }
+                    style={reducedMotion ? undefined : SEAL_SPIN_STYLE}
                   >
                     <defs>
                       <path
@@ -775,17 +817,7 @@ export function HeroSection({
           {MARQUEE_ITEMS.map((item) => (
             <span key={item.text} className="inline-flex items-center">
               <span
-                style={{
-                  fontFamily: "var(--font-display)",
-                  fontSize: "clamp(2rem, 4.8vw, 3.75rem)",
-                  lineHeight: 1.05,
-                  ...(item.outline
-                    ? {
-                        color: "transparent",
-                        WebkitTextStroke: "1.25px var(--text)",
-                      }
-                    : {}),
-                }}
+                style={item.outline ? MARQUEE_TEXT_OUTLINE_STYLE : MARQUEE_TEXT_STYLE}
                 className={cn(
                   "px-3 italic tracking-tight sm:px-5",
                   !item.outline && "text-foreground"
@@ -795,7 +827,7 @@ export function HeroSection({
               </span>
               <span
                 className="px-2 text-[var(--color-ring)] sm:px-3"
-                style={{ fontSize: "clamp(1.25rem, 2.4vw, 1.9rem)" }}
+                style={MARQUEE_STAR_STYLE}
               >
                 ✦
               </span>

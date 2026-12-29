@@ -2,6 +2,7 @@ import {
   Component,
   Suspense,
   lazy,
+  memo,
   useCallback,
   useEffect,
   useRef,
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils.js";
 
 // Dynamic-only import so mobile, reduced-motion, and low-core devices download 0 KB of Three.js
 const LazyHeroScene = lazy(() => import("./HeroScene.jsx"));
+const TOUCH_PAN_Y_STYLE = { touchAction: "pan-y" };
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -41,7 +43,7 @@ class ErrorBoundary extends Component {
  * Capability-gated wrapper around the lazy-loaded Three.js HeroScene.
  * Contains ZERO static imports of three or @react-three/fiber.
  */
-export function HeroCanvas({
+export const HeroCanvas = memo(function HeroCanvas({
   scrollProgressRef,
   pointerRef,
   interactionRef,
@@ -49,7 +51,7 @@ export function HeroCanvas({
   tabHidden: tabHiddenProp,
   className = "",
 }) {
-  const { isDesktopWidth, prefersReducedMotion } = useDeviceCapabilities();
+  const { prefersReducedMotion } = useDeviceCapabilities();
   const wrapperRef = useRef(null);
   const restoreRafRef = useRef(null);
 
@@ -76,9 +78,8 @@ export function HeroCanvas({
   const coresOk =
     typeof navigator !== "undefined" &&
     (navigator.hardwareConcurrency ?? 4) >= 4;
-  // Keep LazyHeroScene eligible to stay mounted during transient context loss so webglcontextrestored can fire
+  // Mount real 3D Three.js on both desktop and mobile (falling back only on reduced-motion, low-core, FPS downgrade, or WebGL loss)
   const canMount3D =
-    isDesktopWidth &&
     !prefersReducedMotion &&
     coresOk &&
     !downgraded;
@@ -240,13 +241,13 @@ export function HeroCanvas({
     <div
       ref={wrapperRef}
       aria-hidden="true"
-      style={{ touchAction: "pan-y" }}
+      style={TOUCH_PAN_Y_STYLE}
       className={cn(
         "pointer-events-none absolute inset-0 overflow-hidden",
         className
       )}
     >
-      {/* Interactive CSS/SVG ornaments on mobile (<768px) and fallback until WebGL renders or recovers */}
+      {/* Lightweight SVG fallback shown while Three.js hydrates, on reduced-motion/low-core devices, or if WebGL downgrades */}
       <HeroCanvasFallback
         interactive={!sceneVisible}
         className={cn(
@@ -256,7 +257,7 @@ export function HeroCanvas({
       />
       {shouldMountScene && (
         <div
-          style={{ touchAction: "pan-y" }}
+          style={TOUCH_PAN_Y_STYLE}
           className={cn(
             "pointer-events-none absolute inset-0 transition-opacity duration-[600ms] ease-out motion-reduce:transition-none",
             sceneVisible ? "opacity-100" : "opacity-0"
@@ -280,4 +281,4 @@ export function HeroCanvas({
       )}
     </div>
   );
-}
+});

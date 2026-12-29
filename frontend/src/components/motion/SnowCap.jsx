@@ -1,21 +1,35 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useWeather } from "../../context/WeatherContext.jsx";
 import { useIsDesktopWidth } from "@/animations/useDeviceCapabilities.js";
 
-const STRIP_HEIGHT = 28;
-const BASE_Y = 12; // Rests slightly over the top card border (strip sits at -top-2 = -8px)
-const MAX_SNOW_HEIGHT = 11;
+const STRIP_HEIGHT = 36;
+const BASE_Y = 20; // Rests slightly over the top card border (strip sits at -top-[20px])
+const MAX_SNOW_HEIGHT = 19;
 const MIN_DRAW_HEIGHT = 0.03;
-const PACKED_BADGE_THRESHOLD = 0.4;
+const PACKED_BADGE_THRESHOLD = 0.36;
 const WIPED_BINS_BADGE_THRESHOLD = 6;
 const MAX_POINTER_SAMPLES = 5;
 const MAX_RELEASE_SPEED = 1800;
 const GRAVITY = 1600;
 const MAX_SPLATS = 3;
 const SPLAT_DURATION_MS = 2500;
-const POWDER_THROTTLE_DRAG_MS = 45;
-const POWDER_THROTTLE_HOVER_MS = 70;
+const POWDER_THROTTLE_DRAG_MS = 40;
+const POWDER_THROTTLE_HOVER_MS = 64;
 const SVG_NS = "http://www.w3.org/2000/svg";
+
+// Reusable typed-array scratch buffers (zero per-call allocations in buildCapPaths)
+let capTopX = new Float32Array(64);
+let capTopY = new Float32Array(64);
+let capBotY = new Float32Array(64);
+
+function ensureCapBuffers(bins) {
+  if (capTopX.length < bins) {
+    const nextSize = Math.max(bins, capTopX.length * 2);
+    capTopX = new Float32Array(nextSize);
+    capTopY = new Float32Array(nextSize);
+    capBotY = new Float32Array(nextSize);
+  }
+}
 
 function hashString(str) {
   let h = 2166136261;
@@ -37,12 +51,12 @@ function createInitialHeights(bins, seed) {
   for (let i = 0; i < bins; i += 1) {
     const t = bins > 1 ? i / (bins - 1) : 0.5;
     // Softly taper outer corners to hug the card's rounded-xl top border
-    const edgeTaper = Math.sin(Math.PI * clamp(t, 0, 1)) ** 0.55;
+    const edgeTaper = Math.sin(Math.PI * clamp(t, 0, 1)) ** 0.45;
     const wave =
-      0.34 +
-      0.08 * Math.sin(t * Math.PI * 2.1 + phase1) +
-      0.045 * Math.sin(t * Math.PI * 4.3 + phase2);
-    arr[i] = clamp(wave * (0.35 + 0.65 * edgeTaper), 0, 1);
+      0.48 +
+      0.12 * Math.sin(t * Math.PI * 2.1 + phase1) +
+      0.065 * Math.sin(t * Math.PI * 4.3 + phase2);
+    arr[i] = clamp(wave * (0.28 + 0.72 * edgeTaper), 0, 1);
   }
   return arr;
 }
@@ -72,55 +86,68 @@ function computeAverageRidge(heights) {
   return peak < MIN_DRAW_HEIGHT ? 0 : sum / heights.length;
 }
 
-function buildCapPath(heights, width) {
+function buildCapPaths(heights, width) {
   const bins = heights.length;
-  if (bins < 2 || width <= 4) return "";
+  if (bins < 2 || width <= 4) return { body: "", highlight: "" };
 
   let peak = 0;
   for (let i = 0; i < bins; i += 1) {
     if (heights[i] > peak) peak = heights[i];
   }
-  if (peak < MIN_DRAW_HEIGHT) return "";
+  if (peak < MIN_DRAW_HEIGHT) return { body: "", highlight: "" };
+
+  ensureCapBuffers(bins);
 
   // Inset slightly on left/right so snow caps respect rounded card corners cleanly
-  const padX = Math.min(6, width * 0.03);
+  const padX = Math.min(7, width * 0.032);
   const usableW = width - padX * 2;
   const step = usableW / (bins - 1);
+  const last = bins - 1;
 
-  const topPoints = new Array(bins);
-  const botPoints = new Array(bins);
   for (let i = 0; i < bins; i += 1) {
     const h = heights[i];
     const x = padX + i * step;
-    const edgeFade = i === 0 || i === bins - 1 ? 0.15 : 1;
+    const edgeFade = i === 0 || i === last ? 0.16 : 1;
     const topY = BASE_Y - h * MAX_SNOW_HEIGHT * edgeFade;
-    const overhang = h > MIN_DRAW_HEIGHT ? Math.min(2.6, h * 3.1) * edgeFade : 0;
-    const botY = BASE_Y + overhang;
-    topPoints[i] = [x, topY];
-    botPoints[i] = [x, botY];
+    const overhang = h > MIN_DRAW_HEIGHT ? Math.min(3.4, h * 3.9) * edgeFade : 0;
+    capTopX[i] = x;
+    capTopY[i] = topY;
+    capBotY[i] = BASE_Y + overhang;
   }
 
-  let d = `M ${topPoints[0][0].toFixed(2)} ${BASE_Y.toFixed(2)}`;
-  d += ` Q ${topPoints[0][0].toFixed(2)} ${topPoints[0][1].toFixed(2)} ${((topPoints[0][0] + topPoints[1][0]) * 0.5).toFixed(2)} ${((topPoints[0][1] + topPoints[1][1]) * 0.5).toFixed(2)}`;
+  let body = `M ${capTopX[0].toFixed(2)} ${BASE_Y.toFixed(2)}`;
+  body += ` Q ${capTopX[0].toFixed(2)} ${capTopY[0].toFixed(2)} ${((capTopX[0] + capTopX[1]) * 0.5).toFixed(2)} ${((capTopY[0] + capTopY[1]) * 0.5).toFixed(2)}`;
 
-  for (let i = 1; i < bins - 1; i += 1) {
-    const [cx, cy] = topPoints[i];
-    const [nx, ny] = topPoints[i + 1];
-    d += ` Q ${cx.toFixed(2)} ${cy.toFixed(2)} ${((cx + nx) * 0.5).toFixed(2)} ${((cy + ny) * 0.5).toFixed(2)}`;
+  for (let i = 1; i < last; i += 1) {
+    const cx = capTopX[i];
+    const cy = capTopY[i];
+    body += ` Q ${cx.toFixed(2)} ${cy.toFixed(2)} ${((cx + capTopX[i + 1]) * 0.5).toFixed(2)} ${((cy + capTopY[i + 1]) * 0.5).toFixed(2)}`;
   }
 
-  const last = bins - 1;
-  d += ` Q ${topPoints[last][0].toFixed(2)} ${topPoints[last][1].toFixed(2)} ${topPoints[last][0].toFixed(2)} ${BASE_Y.toFixed(2)}`;
+  body += ` Q ${capTopX[last].toFixed(2)} ${capTopY[last].toFixed(2)} ${capTopX[last].toFixed(2)} ${BASE_Y.toFixed(2)}`;
 
   // Soft scalloped bottom edge back to start
   for (let i = last - 1; i >= 1; i -= 1) {
-    const [cx, cy] = botPoints[i];
-    const [px, py] = botPoints[i - 1];
-    d += ` Q ${cx.toFixed(2)} ${cy.toFixed(2)} ${((cx + px) * 0.5).toFixed(2)} ${((cy + py) * 0.5).toFixed(2)}`;
+    const cx = capTopX[i];
+    const cy = capBotY[i];
+    body += ` Q ${cx.toFixed(2)} ${cy.toFixed(2)} ${((cx + capTopX[i - 1]) * 0.5).toFixed(2)} ${((cy + capBotY[i - 1]) * 0.5).toFixed(2)}`;
   }
 
-  d += ` Q ${botPoints[0][0].toFixed(2)} ${botPoints[0][1].toFixed(2)} ${topPoints[0][0].toFixed(2)} ${BASE_Y.toFixed(2)} Z`;
-  return d;
+  body += ` Q ${capTopX[0].toFixed(2)} ${capBotY[0].toFixed(2)} ${capTopX[0].toFixed(2)} ${BASE_Y.toFixed(2)} Z`;
+
+  // Delicate glossy inner crest highlight tracing the top curve slightly downward
+  let highlight = "";
+  if (last >= 2) {
+    const hOffset = 1.6;
+    highlight = `M ${((capTopX[0] + capTopX[1]) * 0.5).toFixed(2)} ${((capTopY[0] + capTopY[1]) * 0.5 + hOffset).toFixed(2)}`;
+    for (let i = 1; i < last; i += 1) {
+      const cx = capTopX[i];
+      const cy = capTopY[i] + hOffset;
+      highlight += ` Q ${cx.toFixed(2)} ${cy.toFixed(2)} ${((cx + capTopX[i + 1]) * 0.5).toFixed(2)} ${((cy + capTopY[i + 1]) * 0.5 + hOffset).toFixed(2)}`;
+    }
+  }
+
+  return { body, highlight };
 }
 
 function isAmbientPaused() {
@@ -205,9 +232,11 @@ export function SnowCap({ targetId, targetRef, onRecoil }) {
   // Minimal React state: toggles ONLY when badge visibility crosses threshold
   const [badgeVisible, setBadgeVisible] = useState(false);
 
+  const gradId = `snow-cap-grad-${useId().replace(/:/g, "")}`;
   const stripRef = useRef(null);
   const svgRef = useRef(null);
   const pathRef = useRef(null);
+  const highlightPathRef = useRef(null);
   const splatLayerRef = useRef(null);
 
   const heightsRef = useRef(new Float32Array(bins));
@@ -252,8 +281,10 @@ export function SnowCap({ targetId, targetRef, onRecoil }) {
   const drawPath = useCallback(() => {
     const pathEl = pathRef.current;
     if (!pathEl) return;
-    const d = buildCapPath(heightsRef.current, widthRef.current);
-    pathEl.setAttribute("d", d);
+    const { body, highlight } = buildCapPaths(heightsRef.current, widthRef.current);
+    pathEl.setAttribute("d", body);
+    const hlEl = highlightPathRef.current;
+    if (hlEl) hlEl.setAttribute("d", highlight);
   }, []);
 
   const stopMeltLoop = useCallback(() => {
@@ -495,18 +526,18 @@ export function SnowCap({ targetId, targetRef, onRecoil }) {
   }, [stopMeltLoop, startMeltLoop, drawPath]);
 
   const wipeAtClientX = useCallback(
-    (clientX, clientY, strength = 1, isHover = false) => {
+    (clientX, clientY, strength = 1, isHover = false, cachedRect = null, deferDraw = false) => {
       const stripEl = stripRef.current;
       if (!stripEl) return 0;
 
-      const rect = stripEl.getBoundingClientRect();
+      const rect = cachedRect || stripEl.getBoundingClientRect();
       if (rect.width <= 0) return 0;
 
       const normX = clamp((clientX - rect.left) / rect.width, 0, 1);
       const arr = heightsRef.current;
       const len = arr.length;
       const center = normX * (len - 1);
-      const sigma = 1.9;
+      const invTwoSigmaSq = 1 / (2 * 1.9 * 1.9);
       const radius = 3;
       const lo = Math.max(0, Math.floor(center - radius));
       const hi = Math.min(len - 1, Math.ceil(center + radius));
@@ -514,7 +545,7 @@ export function SnowCap({ targetId, targetRef, onRecoil }) {
       let clearedAmount = 0;
       for (let i = lo; i <= hi; i += 1) {
         const dist = i - center;
-        const weight = Math.exp(-(dist * dist) / (2 * sigma * sigma));
+        const weight = Math.exp(-(dist * dist) * invTwoSigmaSq);
         const prev = arr[i];
         if (prev <= 0.01) continue;
         const removal = prev * Math.min(1, weight * strength);
@@ -528,19 +559,21 @@ export function SnowCap({ targetId, targetRef, onRecoil }) {
 
       if (clearedAmount > 0.005) {
         packedSnowRef.current = Math.min(1, packedSnowRef.current + clearedAmount * 0.24);
-        drawPath();
-        syncBadgeVisibility();
+        if (!deferDraw) {
+          drawPath();
+          syncBadgeVisibility();
+        }
 
         const now = performance.now();
         const throttle = isHover ? POWDER_THROTTLE_HOVER_MS : POWDER_THROTTLE_DRAG_MS;
         if (!reducedMotionRef.current && !isAmbientPaused() && now - lastPowderAtRef.current >= throttle) {
           lastPowderAtRef.current = now;
           const prevX = lastWipeXRef.current;
-          const dirX = prevX !== null ? clamp((clientX - prevX) / 24, -1.2, 1.2) : 0;
+          const dirX = prevX !== null ? clamp((clientX - prevX) / 18, -1.5, 1.5) : 0;
           emitPowder(clientX, clamp(clientY, rect.top, rect.bottom), {
-            count: isHover ? 2 : 4,
+            count: isHover ? 3 : 5,
             dirX,
-            dirY: -0.6,
+            dirY: -0.68,
           });
         }
       }
@@ -552,18 +585,28 @@ export function SnowCap({ targetId, targetRef, onRecoil }) {
 
   const wipeSegment = useCallback(
     (fromX, toX, clientY, strength, isHover) => {
+      const stripEl = stripRef.current;
+      if (!stripEl) return;
+      const rect = stripEl.getBoundingClientRect();
+      if (rect.width <= 0) return;
+
       if (fromX === null) {
-        wipeAtClientX(toX, clientY, strength, isHover);
+        wipeAtClientX(toX, clientY, strength, isHover, rect, false);
         return;
       }
       const dist = Math.abs(toX - fromX);
       const steps = Math.max(1, Math.min(6, Math.ceil(dist / 16)));
+      let totalCleared = 0;
       for (let s = 1; s <= steps; s += 1) {
         const x = fromX + ((toX - fromX) * s) / steps;
-        wipeAtClientX(x, clientY, strength, isHover);
+        totalCleared += wipeAtClientX(x, clientY, strength, isHover, rect, true);
+      }
+      if (totalCleared > 0.005) {
+        drawPath();
+        syncBadgeVisibility();
       }
     },
-    [wipeAtClientX],
+    [wipeAtClientX, drawPath, syncBadgeVisibility],
   );
 
   const pushSample = (x, y) => {
@@ -800,9 +843,9 @@ export function SnowCap({ targetId, targetRef, onRecoil }) {
       if (launched) {
         navigator.vibrate?.(12);
         emitBurst(startX, startY, {
-          count: 8,
-          palette: ["#ffffff", "#e9eefa", "#cdd4e6"],
-          spread: 1.4,
+          count: 10,
+          palette: ["#ffffff", "#eef4ff", "#b8cae6", "#8fa9d6"],
+          spread: 185,
           kind: "shatter",
         });
         consumeCharge();
@@ -815,7 +858,7 @@ export function SnowCap({ targetId, targetRef, onRecoil }) {
     <>
       <div
         ref={stripRef}
-        className="pointer-events-none absolute -top-2 left-0 right-0 z-[20] h-7 select-none"
+        className="pointer-events-none absolute -top-[20px] left-0 right-0 z-[20] h-[36px] select-none"
       >
         <svg
           ref={svgRef}
@@ -824,7 +867,24 @@ export function SnowCap({ targetId, targetRef, onRecoil }) {
           aria-hidden="true"
           className="pointer-events-none h-full w-full overflow-visible"
         >
-          <path ref={pathRef} className="snow-cap-path" vectorEffect="non-scaling-stroke" />
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" className="snow-cap-grad-top" />
+              <stop offset="66%" className="snow-cap-grad-mid" />
+              <stop offset="100%" className="snow-cap-grad-bot" />
+            </linearGradient>
+          </defs>
+          <path
+            ref={pathRef}
+            className="snow-cap-path"
+            style={{ fill: `url(#${gradId})` }}
+            vectorEffect="non-scaling-stroke"
+          />
+          <path
+            ref={highlightPathRef}
+            className="snow-cap-highlight"
+            vectorEffect="non-scaling-stroke"
+          />
         </svg>
 
         {/* Interactive thin wipe strip ONLY (never blocks card body or page scroll) */}

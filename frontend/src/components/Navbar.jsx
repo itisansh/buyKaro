@@ -1,5 +1,6 @@
 import {
   cloneElement,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -48,6 +49,32 @@ function MagneticSlot({ children, maxPull = 3, strength = 0.22, enabled = true, 
   );
 }
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FIRST_FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const NAV_ITEM_CLASS =
+  "inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-medium leading-none text-foreground transition-colors hover:bg-secondary";
+const DISPLAY_FONT_STYLE = { fontFamily: "var(--font-display)" };
+
+const ZERO_TRANSITION = { duration: 0 };
+const LOGO_INITIAL = { rotate: -12, scale: 0.78 };
+const LOGO_ANIMATE = { rotate: 0, scale: 1 };
+const ICON_ANIMATE = { rotate: 0, scale: 1, opacity: 1 };
+const SUN_INITIAL = { rotate: -90, scale: 0.5, opacity: 0 };
+const SUN_EXIT = { rotate: 90, scale: 0.5, opacity: 0 };
+const MOON_INITIAL = { rotate: 90, scale: 0.5, opacity: 0 };
+const MOON_EXIT = { rotate: -90, scale: 0.5, opacity: 0 };
+const ICON_REDUCED_EXIT = { opacity: 0 };
+const ICON_REDUCED_TRANSITION = { duration: 0.08 };
+const MOBILE_NAV_INITIAL = { opacity: 0, y: -12 };
+const MOBILE_NAV_ANIMATE = { opacity: 1, y: 0 };
+const MOBILE_NAV_EXIT = { opacity: 0, y: -10, transition: { duration: 0.16, ease: "easeIn" } };
+const MOBILE_NAV_REDUCED_INITIAL = { opacity: 0 };
+const MOBILE_NAV_REDUCED_ANIMATE = { opacity: 1 };
+const MOBILE_NAV_REDUCED_EXIT = { opacity: 0, transition: { duration: 0.12 } };
+const MOBILE_NAV_REDUCED_TRANSITION = { duration: 0.12 };
+
 const mobileMenuListVariants = {
   hidden: { opacity: 0 },
   visible: {
@@ -68,7 +95,7 @@ const mobileMenuItemVariants = {
   },
 };
 
-export function Navbar() {
+export const Navbar = memo(function Navbar() {
   const { user, isAdmin, logout } = useAuth();
   const { itemCount } = useCart();
   const { theme, toggleTheme } = useTheme();
@@ -151,9 +178,7 @@ export function Navbar() {
         const drawer = headerRef.current?.querySelector("#nav-links");
         if (!drawer) return;
         const focusable = Array.from(
-          drawer.querySelectorAll(
-            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-          )
+          drawer.querySelectorAll(FOCUSABLE_SELECTOR)
         ).filter((el) => el.getClientRects().length > 0);
 
         if (focusable.length === 0) {
@@ -184,7 +209,7 @@ export function Navbar() {
     };
 
     document.addEventListener("keydown", handleKeyDown);
-    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("pointerdown", handlePointerDown, { passive: true });
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("pointerdown", handlePointerDown);
@@ -197,9 +222,7 @@ export function Navbar() {
 
     const rafId = window.requestAnimationFrame(() => {
       const drawer = headerRef.current?.querySelector("#nav-links");
-      const firstFocusable = drawer?.querySelector(
-        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
+      const firstFocusable = drawer?.querySelector(FIRST_FOCUSABLE_SELECTOR);
       firstFocusable?.focus();
     });
 
@@ -274,16 +297,18 @@ export function Navbar() {
     };
   }, [lastLandingAt, reducedMotion, pulseBadges]);
 
-  const closeMenu = () => setMenuOpen(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const handleToggleMenu = useCallback(() => setMenuOpen((prev) => !prev), []);
+  const handleToggleTheme = useCallback(
+    (event) => toggleTheme(event),
+    [toggleTheme]
+  );
 
-  const handleLogout = async () => {
-    closeMenu();
+  const handleLogout = useCallback(async () => {
+    setMenuOpen(false);
     await logout();
     navigate("/login");
-  };
-
-  const navItemClass =
-    "inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-medium leading-none text-foreground transition-colors hover:bg-secondary";
+  }, [logout, navigate]);
 
   const renderNavLinks = (inMobileDrawer) => {
     const wrapItem = (key, node, { magnetic = false, maxPull = 3 } = {}) => {
@@ -316,7 +341,7 @@ export function Navbar() {
             to="/home"
             onClick={closeMenu}
             data-cursor="button"
-            className={navItemClass}
+            className={NAV_ITEM_CLASS}
           >
             <Home className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
             <span>Home</span>
@@ -331,7 +356,7 @@ export function Navbar() {
             onClick={closeMenu}
             data-cart-target={inMobileDrawer ? undefined : "desktop"}
             data-cursor="button"
-            className={`${navItemClass} relative`}
+            className={`${NAV_ITEM_CLASS} relative`}
           >
             <span
               ref={inMobileDrawer ? undefined : desktopCartRef}
@@ -363,7 +388,7 @@ export function Navbar() {
             to="/orders"
             onClick={closeMenu}
             data-cursor="button"
-            className={navItemClass}
+            className={NAV_ITEM_CLASS}
           >
             <ReceiptText className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
             <span>Orders</span>
@@ -378,7 +403,7 @@ export function Navbar() {
               to="/admin"
               onClick={closeMenu}
               data-cursor="button"
-              className={navItemClass}
+              className={NAV_ITEM_CLASS}
             >
               <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
               <span>Admin</span>
@@ -394,7 +419,7 @@ export function Navbar() {
                 to="/login"
                 onClick={closeMenu}
                 data-cursor="button"
-                className={navItemClass}
+                className={NAV_ITEM_CLASS}
               >
                 <LogIn className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
                 <span>Login</span>
@@ -407,7 +432,7 @@ export function Navbar() {
                 to="/signup"
                 onClick={closeMenu}
                 data-cursor="button"
-                className={navItemClass}
+                className={NAV_ITEM_CLASS}
               >
                 <UserPlus className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
                 <span>Signup</span>
@@ -460,7 +485,7 @@ export function Navbar() {
             type="button"
             variant="secondary"
             size="icon"
-            onClick={(event) => toggleTheme(event)}
+            onClick={handleToggleTheme}
             aria-label="Toggle dark mode"
             data-cursor="button"
             className="mt-2 h-9 w-9 overflow-hidden rounded-full bg-card md:ml-1 md:mt-0"
@@ -469,10 +494,10 @@ export function Navbar() {
               {theme === "dark" ? (
                 <motion.span
                   key="sun"
-                  initial={reducedMotion ? false : { rotate: -90, scale: 0.5, opacity: 0 }}
-                  animate={{ rotate: 0, scale: 1, opacity: 1 }}
-                  exit={reducedMotion ? { opacity: 0 } : { rotate: 90, scale: 0.5, opacity: 0 }}
-                  transition={reducedMotion ? { duration: 0.08 } : SPRING_POP}
+                  initial={reducedMotion ? false : SUN_INITIAL}
+                  animate={ICON_ANIMATE}
+                  exit={reducedMotion ? ICON_REDUCED_EXIT : SUN_EXIT}
+                  transition={reducedMotion ? ICON_REDUCED_TRANSITION : SPRING_POP}
                   className="inline-flex items-center justify-center"
                 >
                   <Sun className="h-4 w-4" aria-hidden="true" />
@@ -480,10 +505,10 @@ export function Navbar() {
               ) : (
                 <motion.span
                   key="moon"
-                  initial={reducedMotion ? false : { rotate: 90, scale: 0.5, opacity: 0 }}
-                  animate={{ rotate: 0, scale: 1, opacity: 1 }}
-                  exit={reducedMotion ? { opacity: 0 } : { rotate: -90, scale: 0.5, opacity: 0 }}
-                  transition={reducedMotion ? { duration: 0.08 } : SPRING_POP}
+                  initial={reducedMotion ? false : MOON_INITIAL}
+                  animate={ICON_ANIMATE}
+                  exit={reducedMotion ? ICON_REDUCED_EXIT : MOON_EXIT}
+                  transition={reducedMotion ? ICON_REDUCED_TRANSITION : SPRING_POP}
                   className="inline-flex items-center justify-center"
                 >
                   <Moon className="h-4 w-4" aria-hidden="true" />
@@ -512,14 +537,14 @@ export function Navbar() {
             className="inline-flex items-center gap-2.5 text-2xl font-semibold leading-none tracking-tight text-foreground"
           >
             <motion.span
-              initial={reducedMotion ? false : { rotate: -12, scale: 0.78 }}
-              animate={{ rotate: 0, scale: 1 }}
-              transition={reducedMotion ? { duration: 0 } : SPRING_POP}
+              initial={reducedMotion ? false : LOGO_INITIAL}
+              animate={LOGO_ANIMATE}
+              transition={reducedMotion ? ZERO_TRANSITION : SPRING_POP}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-[#292923]"
             >
               <ShoppingBag className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
             </motion.span>
-            <span style={{ fontFamily: "var(--font-display)" }} className="leading-none">
+            <span style={DISPLAY_FONT_STYLE} className="leading-none">
               buyKaro<span className="font-bold">.</span>
             </span>
           </Link>
@@ -561,7 +586,7 @@ export function Navbar() {
             type="button"
             variant="secondary"
             size="icon"
-            onClick={() => setMenuOpen((prev) => !prev)}
+            onClick={handleToggleMenu}
             aria-label="Toggle menu"
             aria-expanded={menuOpen}
             aria-controls={menuOpen ? "nav-links" : undefined}
@@ -596,14 +621,10 @@ export function Navbar() {
               aria-label="Primary"
               data-lenis-prevent
               style={{ maxHeight: `calc(100dvh - ${drawerOffset}px)` }}
-              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
-              animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-              exit={
-                reducedMotion
-                  ? { opacity: 0, transition: { duration: 0.12 } }
-                  : { opacity: 0, y: -10, transition: { duration: 0.16, ease: "easeIn" } }
-              }
-              transition={reducedMotion ? { duration: 0.12 } : SPRING_PANEL}
+              initial={reducedMotion ? MOBILE_NAV_REDUCED_INITIAL : MOBILE_NAV_INITIAL}
+              animate={reducedMotion ? MOBILE_NAV_REDUCED_ANIMATE : MOBILE_NAV_ANIMATE}
+              exit={reducedMotion ? MOBILE_NAV_REDUCED_EXIT : MOBILE_NAV_EXIT}
+              transition={reducedMotion ? MOBILE_NAV_REDUCED_TRANSITION : SPRING_PANEL}
               className="absolute left-0 right-0 top-full z-50 overflow-y-auto border-b border-border bg-background p-4 shadow-md"
             >
               <motion.div
@@ -620,4 +641,4 @@ export function Navbar() {
       )}
     </header>
   );
-}
+});

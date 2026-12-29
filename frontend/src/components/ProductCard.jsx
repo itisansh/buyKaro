@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { Loader2, ShoppingBag } from "lucide-react";
@@ -15,8 +15,15 @@ import { gsap } from "@/animations/gsapSetup.js";
 import { buildLoginUrl, cn, formatPrice } from "../lib/utils.js";
 
 const LOW_STOCK_THRESHOLD = 5;
+const CARD_VIEWPORT = { once: true, amount: "some" };
+const CARD_INITIAL = { opacity: 0, y: 28 };
+const CARD_WHILE_IN_VIEW = { opacity: 1, y: 0 };
+const CARD_EXIT = { opacity: 0, scale: 0.94 };
+const CARD_REDUCED_EXIT = { opacity: 0 };
+const CARD_REDUCED_TRANSITION = { duration: 0 };
+const CARD_LAYOUT_TRANSITION = { duration: 0.36, ease: [0.22, 1, 0.36, 1] };
 
-export function ProductCard({ product, index = 0 }) {
+export const ProductCard = memo(function ProductCard({ product, index = 0 }) {
   const { items, addItem } = useCart();
   const { showToast } = useToast();
   const { reducedMotion } = useWeather();
@@ -34,15 +41,25 @@ export function ProductCard({ product, index = 0 }) {
   const mountedRef = useRef(true);
 
   const isReducedMotion = prefersReducedMotion || reducedMotion;
-  const snowTargetId = String(product._id || product.id || product.slug || product.name);
 
-  const stock = Number(product.stock);
-  const outOfStock = !Number.isFinite(stock) || stock <= 0;
-  const lowStock = !outOfStock && stock <= LOW_STOCK_THRESHOLD;
+  const { stock, outOfStock, lowStock, snowTargetId, productId } = useMemo(() => {
+    const parsedStock = Number(product.stock);
+    const isOut = !Number.isFinite(parsedStock) || parsedStock <= 0;
+    return {
+      stock: parsedStock,
+      outOfStock: isOut,
+      lowStock: !isOut && parsedStock <= LOW_STOCK_THRESHOLD,
+      snowTargetId: String(product._id || product.id || product.slug || product.name),
+      productId: Number(product.id),
+    };
+  }, [product._id, product.id, product.slug, product.name, product.stock]);
 
-  const qtyInCart = Array.isArray(items)
-    ? Number(items.find((item) => Number(item.id) === Number(product.id))?.quantity) || 0
-    : 0;
+  const qtyInCart = useMemo(() => {
+    if (!Array.isArray(items)) return 0;
+    const match = items.find((item) => Number(item.id) === productId);
+    return Number(match?.quantity) || 0;
+  }, [items, productId]);
+
   const maxInCart = !outOfStock && qtyInCart >= stock;
 
   useEffect(() => {
@@ -93,7 +110,7 @@ export function ProductCard({ product, index = 0 }) {
     [isReducedMotion],
   );
 
-  const handleAdd = async () => {
+  const handleAdd = useCallback(async () => {
     if (busy || outOfStock || maxInCart) return;
     setBusy(true);
     const res = await addItem(product.id);
@@ -118,27 +135,42 @@ export function ProductCard({ product, index = 0 }) {
     }
 
     showToast(res.message || "Could not add to cart.", "error");
-  };
+  }, [
+    busy,
+    outOfStock,
+    maxInCart,
+    addItem,
+    product.id,
+    product.image,
+    showToast,
+    navigate,
+    location.pathname,
+    location.search,
+    triggerFly,
+  ]);
 
   const enterDelay = prefersReducedMotion ? 0 : Math.min(index, 7) * 0.055;
+  const cardTransition = useMemo(
+    () =>
+      prefersReducedMotion
+        ? CARD_REDUCED_TRANSITION
+        : {
+            layout: CARD_LAYOUT_TRANSITION,
+            opacity: { duration: 0.35, delay: enterDelay, ease: "easeOut" },
+            y: { duration: 0.45, delay: enterDelay, ease: [0.22, 1, 0.36, 1] },
+          },
+    [prefersReducedMotion, enterDelay],
+  );
 
   return (
     <motion.article
       data-snow-target="card"
       layout={!prefersReducedMotion}
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 28 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
-      viewport={{ once: true, amount: "some" }}
-      transition={
-        prefersReducedMotion
-          ? { duration: 0 }
-          : {
-              layout: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
-              opacity: { duration: 0.35, delay: enterDelay, ease: "easeOut" },
-              y: { duration: 0.45, delay: enterDelay, ease: [0.22, 1, 0.36, 1] },
-            }
-      }
+      initial={prefersReducedMotion ? false : CARD_INITIAL}
+      whileInView={CARD_WHILE_IN_VIEW}
+      exit={prefersReducedMotion ? CARD_REDUCED_EXIT : CARD_EXIT}
+      viewport={CARD_VIEWPORT}
+      transition={cardTransition}
       className="h-full"
     >
       <div ref={recoilRef} className="relative h-full">
@@ -286,4 +318,4 @@ export function ProductCard({ product, index = 0 }) {
       </div>
     </motion.article>
   );
-}
+});

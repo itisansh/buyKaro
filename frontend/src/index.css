@@ -246,7 +246,7 @@ html[data-theme-transitioning="true"] * {
  *   z-0      : .bg-editorial-grain / HeroCanvas (z-[5] inside Hero)
  *   z-10     : standard content / stickers
  *   z-[20]   : SnowCap (card snow ridge & frost-splat decals)
- *   z-[25]   : WeatherCanvas (ambient snow/rain canvas)
+ *   z-[35]   : WeatherCanvas (ambient snow/rain canvas)
  *   z-30     : sticky Navbar / ScrollProgress
  *   z-40     : PDP mobile sticky buy bar / Back-to-Top
  *   z-50     : Radix Popover/Select & open Navbar mobile drawer
@@ -301,62 +301,98 @@ html[data-theme-transitioning="true"] * {
 }
 
 /* SnowCap ridge & fading frost-splat decals (light #ffffef paper + dark theme) */
+.snow-cap-grad-top {
+  stop-color: #ffffff;
+}
+
+.snow-cap-grad-mid {
+  stop-color: #f4f8ff;
+}
+
+.snow-cap-grad-bot {
+  stop-color: #e2ebf9;
+}
+
 .snow-cap-path {
-  fill: #fdfefe;
-  stroke: #cdd4e6;
-  stroke-width: 1.35;
+  fill: #ffffff;
+  stroke: rgba(136, 164, 212, 0.72);
+  stroke-width: 1.15;
   stroke-linejoin: round;
-  filter: drop-shadow(0 1.5px 1.25px rgba(102, 114, 150, 0.28));
+  filter: drop-shadow(0 2.2px 2px rgba(110, 138, 186, 0.28));
+}
+
+.snow-cap-highlight {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.96);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .snow-cap-edge {
   fill: none;
-  stroke: #cdd4e6;
-  stroke-width: 1.2;
+  stroke: #b8cae6;
+  stroke-width: 1.15;
   stroke-linecap: round;
 }
 
 .snow-throw-badge {
-  border-color: #b7c2da;
-  background-color: #f4f7ff;
-  box-shadow: 0 2px 6px rgba(82, 94, 130, 0.22);
+  border-color: rgba(143, 169, 214, 0.72);
+  background-color: #f4f8ff;
+  box-shadow: 0 2px 7px rgba(109, 137, 189, 0.26);
 }
 
 .snow-throw-badge:hover {
-  border-color: #8f9ec2;
+  border-color: #6d89bd;
   background-color: #ffffff;
 }
 
 .snow-throw-badge-orb {
-  fill: #e8eefc;
-  stroke: #aebad6;
+  fill: #e8f0ff;
+  stroke: #8fa9d6;
   stroke-width: 1;
 }
 
+[data-theme="dark"] .snow-cap-grad-top {
+  stop-color: #f7faff;
+}
+
+[data-theme="dark"] .snow-cap-grad-mid {
+  stop-color: #e5eeff;
+}
+
+[data-theme="dark"] .snow-cap-grad-bot {
+  stop-color: #ccdbf5;
+}
+
 [data-theme="dark"] .snow-cap-path {
-  fill: #eef3ff;
-  stroke: rgba(196, 212, 246, 0.68);
-  filter: drop-shadow(0 1.5px 2.5px rgba(8, 10, 16, 0.55));
+  fill: #eef4ff;
+  stroke: rgba(196, 216, 250, 0.68);
+  filter: drop-shadow(0 2px 2.8px rgba(6, 12, 26, 0.48));
+}
+
+[data-theme="dark"] .snow-cap-highlight {
+  stroke: rgba(255, 255, 255, 0.74);
 }
 
 [data-theme="dark"] .snow-cap-edge {
-  stroke: rgba(196, 212, 246, 0.55);
+  stroke: rgba(196, 216, 250, 0.58);
 }
 
 [data-theme="dark"] .snow-throw-badge {
-  border-color: rgba(196, 212, 246, 0.6);
-  background-color: #2f3545;
+  border-color: rgba(196, 216, 250, 0.65);
+  background-color: #2f384c;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
 }
 
 [data-theme="dark"] .snow-throw-badge:hover {
-  border-color: #dce6fc;
-  background-color: #3a4256;
+  border-color: #eef4ff;
+  background-color: #3a465f;
 }
 
 [data-theme="dark"] .snow-throw-badge-orb {
   fill: #f0f5ff;
-  stroke: rgba(180, 198, 238, 0.8);
+  stroke: rgba(184, 206, 245, 0.85);
 }
 
 @keyframes frost-splat-fade {
@@ -388,23 +424,23 @@ html[data-theme-transitioning="true"] * {
   overflow: visible;
   transform-origin: center;
   animation: frost-splat-fade 2.5s ease-out forwards;
-  filter: drop-shadow(0 1px 1.6px rgba(102, 114, 150, 0.28));
+  filter: drop-shadow(0 1.2px 2px rgba(109, 137, 189, 0.28));
 }
 
 .frost-splat-shape {
-  fill: rgba(244, 247, 255, 0.94);
-  stroke: #cdd4e6;
-  stroke-width: 1.25;
+  fill: rgba(244, 248, 255, 0.95);
+  stroke: rgba(143, 169, 214, 0.78);
+  stroke-width: 1.15;
   stroke-linejoin: round;
 }
 
 [data-theme="dark"] .frost-splat {
-  filter: drop-shadow(0 1.5px 2.5px rgba(8, 10, 18, 0.48));
+  filter: drop-shadow(0 1.5px 2.5px rgba(6, 12, 26, 0.48));
 }
 
 [data-theme="dark"] .frost-splat-shape {
-  fill: rgba(235, 243, 255, 0.88);
-  stroke: rgba(186, 204, 242, 0.72);
+  fill: rgba(238, 244, 255, 0.9);
+  stroke: rgba(184, 206, 245, 0.72);
 }
 
 @media (prefers-reduced-motion: reduce) {

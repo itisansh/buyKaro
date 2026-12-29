@@ -1,8 +1,13 @@
-import { useCallback, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils.js";
 import { useWeather } from "../../context/WeatherContext";
 
 const DOUBLE_TAP_MS = 320;
+const TOUCH_PAN_Y_STYLE = { touchAction: "pan-y" };
+const BADGE_INTERACTIVE_CLASS =
+  "select-none bg-transparent transition-transform duration-150 ease-out active:scale-95 motion-reduce:transition-none pointer-events-auto cursor-pointer";
+const BADGE_INACTIVE_CLASS =
+  "select-none bg-transparent transition-transform duration-150 ease-out active:scale-95 motion-reduce:transition-none pointer-events-none";
 
 const ORNAMENT_FX = {
   knot: {
@@ -38,10 +43,20 @@ function isBlockingOverlayOpen() {
  * while Three.js hydrates or after WebGL fallback. Styled strictly with brand
  * CSS tokens so light (#ffffef) and dark modes stay crisp with zero JS loops.
  */
-export function HeroCanvasFallback({ interactive = true, className = "" }) {
+export const HeroCanvasFallback = memo(function HeroCanvasFallback({
+  interactive = true,
+  className = "",
+}) {
   const { emitBurst, launchBalloon, reducedMotion } = useWeather();
   const lastTapRef = useRef({});
   const animRefs = useRef({});
+
+  useEffect(() => {
+    const anims = animRefs.current;
+    return () => {
+      Object.values(anims).forEach((anim) => anim?.cancel?.());
+    };
+  }, []);
 
   const triggerBounce = useCallback(
     (id, el, isDoubleTap) => {
@@ -77,7 +92,7 @@ export function HeroCanvasFallback({ interactive = true, className = "" }) {
   );
 
   const handleOrnamentPointerDown = useCallback(
-    (id, event) => {
+    (event) => {
       if (!interactive || isBlockingOverlayOpen()) return;
       if (
         event.button !== undefined &&
@@ -91,6 +106,7 @@ export function HeroCanvasFallback({ interactive = true, className = "" }) {
       event.stopPropagation();
 
       const target = event.currentTarget;
+      const id = target.dataset.heroOrnament || "knot";
       const now =
         typeof performance !== "undefined" ? performance.now() : Date.now();
       const prevTime = lastTapRef.current[id] || 0;
@@ -133,15 +149,12 @@ export function HeroCanvasFallback({ interactive = true, className = "" }) {
     [interactive, emitBurst, launchBalloon, triggerBounce]
   );
 
-  const badgeClass = cn(
-    "select-none bg-transparent transition-transform duration-150 ease-out active:scale-95 motion-reduce:transition-none",
-    interactive ? "pointer-events-auto cursor-pointer" : "pointer-events-none"
-  );
+  const badgeClass = interactive ? BADGE_INTERACTIVE_CLASS : BADGE_INACTIVE_CLASS;
 
   return (
     <div
       aria-hidden="true"
-      style={{ touchAction: "pan-y" }}
+      style={TOUCH_PAN_Y_STYLE}
       className={cn(
         "pointer-events-none absolute inset-0 select-none overflow-hidden",
         className
@@ -150,8 +163,8 @@ export function HeroCanvasFallback({ interactive = true, className = "" }) {
       {/* 1. Lavender ring — upper-left corner (clear of mobile/desktop lamp & sm chips) */}
       <div
         data-hero-ornament="knot"
-        onPointerDown={(e) => handleOrnamentPointerDown("knot", e)}
-        style={{ touchAction: "pan-y" }}
+        onPointerDown={handleOrnamentPointerDown}
+        style={TOUCH_PAN_Y_STYLE}
         className={cn(
           badgeClass,
           "absolute left-2 top-2 h-11 w-11 sm:-left-3 sm:-top-3 sm:h-14 sm:w-14 md:-left-6 md:-top-6 md:h-24 md:w-24"
@@ -192,8 +205,8 @@ export function HeroCanvasFallback({ interactive = true, className = "" }) {
       {/* 2. Soft sage pebble — mid-left on mobile (above caption), outer lower-left on md+ */}
       <div
         data-hero-ornament="sphere"
-        onPointerDown={(e) => handleOrnamentPointerDown("sphere", e)}
-        style={{ touchAction: "pan-y" }}
+        onPointerDown={handleOrnamentPointerDown}
+        style={TOUCH_PAN_Y_STYLE}
         className={cn(
           badgeClass,
           "absolute bottom-11 left-2.5 h-8 w-8 sm:bottom-14 sm:left-1.5 sm:h-9 sm:w-9 md:-bottom-4 md:-left-3 md:h-14 md:w-14"
@@ -224,8 +237,8 @@ export function HeroCanvasFallback({ interactive = true, className = "" }) {
       {/* 3. Cream rounded pill — open lower-right corner on mobile, right edge on sm/md+ */}
       <div
         data-hero-ornament="creamBox"
-        onPointerDown={(e) => handleOrnamentPointerDown("creamBox", e)}
-        style={{ touchAction: "pan-y" }}
+        onPointerDown={handleOrnamentPointerDown}
+        style={TOUCH_PAN_Y_STYLE}
         className={cn(
           badgeClass,
           "absolute bottom-2.5 right-2.5 h-8 w-12 sm:right-2 sm:top-[44%] sm:bottom-auto sm:h-9 sm:w-14 md:-right-3 md:bottom-4 md:top-auto md:h-12 md:w-[4.5rem]"
@@ -260,8 +273,8 @@ export function HeroCanvasFallback({ interactive = true, className = "" }) {
       {/* 4. Small lilac accent capsule — mid-right edge on mobile, bottom-center edge on sm/md+ */}
       <div
         data-hero-ornament="bead"
-        onPointerDown={(e) => handleOrnamentPointerDown("bead", e)}
-        style={{ touchAction: "pan-y" }}
+        onPointerDown={handleOrnamentPointerDown}
+        style={TOUCH_PAN_Y_STYLE}
         className={cn(
           badgeClass,
           "absolute right-2 top-[48%] h-5 w-8 sm:bottom-2.5 sm:left-[50%] sm:right-auto sm:top-auto sm:h-5 sm:w-8 md:bottom-2 md:left-[46%]"
@@ -285,4 +298,4 @@ export function HeroCanvasFallback({ interactive = true, className = "" }) {
       </div>
     </div>
   );
-}
+});

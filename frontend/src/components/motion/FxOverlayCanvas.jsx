@@ -37,8 +37,8 @@ const DEFAULT_SPARKLE_DARK = [
   "#ffb3c6",
 ];
 
-const DEFAULT_SHATTER_LIGHT = ["#ffffff", "#cdd4e6", "#aeb8d4", "#e3e8f4"];
-const DEFAULT_SHATTER_DARK = ["#ffffff", "#e5edff", "#cdd4e6", "#a8bde6"];
+const DEFAULT_SHATTER_LIGHT = ["#ffffff", "#eef4ff", "#b8cae6", "#8fa9d6"];
+const DEFAULT_SHATTER_DARK = ["#ffffff", "#eef4ff", "#cddff8", "#a8c6f2"];
 
 const DEFAULT_BALLOON_COLORS = [
   "#eacbf9",
@@ -81,15 +81,16 @@ function createPowderSprite(isDark) {
   const half = size / 2;
   const grad = ctx.createRadialGradient(half, half, 1, half, half, half);
   if (isDark) {
-    grad.addColorStop(0, "rgba(255, 255, 255, 0.78)");
-    grad.addColorStop(0.5, "rgba(218, 228, 248, 0.36)");
-    grad.addColorStop(1, "rgba(205, 212, 230, 0)");
+    grad.addColorStop(0, "rgba(255, 255, 255, 0.84)");
+    grad.addColorStop(0.5, "rgba(222, 236, 255, 0.38)");
+    grad.addColorStop(1, "rgba(196, 218, 250, 0)");
   } else {
-    // Cool-lavender tint keeps wiped powder puffs visible on warm #ffffef paper.
-    grad.addColorStop(0, "rgba(255, 255, 255, 0.92)");
-    grad.addColorStop(0.52, "rgba(205, 212, 230, 0.62)");
-    grad.addColorStop(0.84, "rgba(170, 182, 212, 0.24)");
-    grad.addColorStop(1, "rgba(205, 212, 230, 0)");
+    // Solid frosty white tapering into cool ice-blue #b8cae6 halo for warm #ffffef paper
+    grad.addColorStop(0, "rgba(255, 255, 255, 0.96)");
+    grad.addColorStop(0.46, "rgba(238, 244, 255, 0.82)");
+    grad.addColorStop(0.72, "rgba(184, 202, 230, 0.52)");
+    grad.addColorStop(0.9, "rgba(143, 169, 214, 0.18)");
+    grad.addColorStop(1, "rgba(184, 202, 230, 0)");
   }
 
   ctx.fillStyle = grad;
@@ -160,6 +161,7 @@ function FxOverlayCanvas() {
     const powders = [];
     const balloons = [];
     const snowballs = [];
+    const frameTargetRects = [];
     const powderSprites = { light: null, dark: null };
 
     const getPowderSprite = () => {
@@ -183,6 +185,7 @@ function FxOverlayCanvas() {
 
     const clearCanvas = () => {
       if (!sized) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
     };
 
@@ -433,7 +436,10 @@ function FxOverlayCanvas() {
         originId: params.originId != null ? String(params.originId) : null,
         bornAt: performance.now(),
         radius: isMobile ? 7.5 : 9,
-        trail: [],
+        trailX: new Float32Array(8),
+        trailY: new Float32Array(8),
+        trailHead: 0,
+        trailLen: 0,
       });
 
       ensureLoop();
@@ -575,23 +581,27 @@ function FxOverlayCanvas() {
     };
 
     const drawSnowball = (sb, isDark, depthScale) => {
-      // Soft trail dots
-      for (let t = 0; t < sb.trail.length; t += 1) {
-        const pt = sb.trail[t];
-        const ratio = (t + 1) / sb.trail.length;
-        ctx.globalAlpha = ratio * (isDark ? 0.36 : 0.46);
-        ctx.fillStyle = isDark ? "#dce6fa" : "#cdd4e6";
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, sb.radius * (0.28 + ratio * 0.42), 0, Math.PI * 2);
-        ctx.fill();
+      // Soft trail dots from fixed-size ring buffer (zero per-frame allocations)
+      const len = sb.trailLen;
+      if (len > 0) {
+        ctx.fillStyle = isDark ? "#dceaff" : "#b8cae6";
+        const start = sb.trailLen < 8 ? 0 : sb.trailHead;
+        for (let t = 0; t < len; t += 1) {
+          const idx = (start + t) & 7;
+          const ratio = (t + 1) / len;
+          ctx.globalAlpha = ratio * (isDark ? 0.38 : 0.48);
+          ctx.beginPath();
+          ctx.arc(sb.trailX[idx], sb.trailY[idx], sb.radius * (0.28 + ratio * 0.42), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
 
       const r = sb.radius * depthScale;
 
-      // Subtle outer shadow halo on light paper so fast balls stay legible
+      // Subtle cool ice-blue outer shadow halo on light paper so fast balls stay legible
       if (!isDark) {
-        ctx.fillStyle = "rgba(155, 168, 206, 0.22)";
+        ctx.fillStyle = "rgba(110, 138, 186, 0.24)";
         ctx.beginPath();
         ctx.arc(sb.x + 1.5, sb.y + 2, r + 2, 0, Math.PI * 2);
         ctx.fill();
@@ -603,12 +613,12 @@ function FxOverlayCanvas() {
       ctx.arc(sb.x, sb.y, r, 0, Math.PI * 2);
       ctx.fill();
 
-      // Cool-lavender shading crescent on lower-right side
+      // Cool ice-blue shading crescent on lower-right side
       ctx.save();
       ctx.beginPath();
       ctx.arc(sb.x, sb.y, r, 0, Math.PI * 2);
       ctx.clip();
-      ctx.fillStyle = isDark ? "#bfd2f5" : "#cdd4e6";
+      ctx.fillStyle = isDark ? "#bfd6f8" : "#b8cae6";
       ctx.beginPath();
       ctx.arc(sb.x + r * 0.38, sb.y + r * 0.36, r * 0.96, 0, Math.PI * 2);
       ctx.fill();
@@ -618,10 +628,10 @@ function FxOverlayCanvas() {
       ctx.fill();
       ctx.restore();
 
-      // Crisp rim outline
+      // Crisp ice-blue rim outline
       ctx.strokeStyle = isDark
-        ? "rgba(210, 224, 248, 0.65)"
-        : "rgba(148, 162, 198, 0.78)";
+        ? "rgba(210, 226, 252, 0.68)"
+        : "rgba(118, 146, 198, 0.72)";
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.arc(sb.x, sb.y, r, 0, Math.PI * 2);
@@ -651,6 +661,7 @@ function FxOverlayCanvas() {
       const isDark = flags.theme === "dark";
       const isMobile = width < DESKTOP_BREAKPOINT;
 
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
       // 1. Powder puffs
@@ -672,72 +683,77 @@ function FxOverlayCanvas() {
 
           const t = p.life / p.maxLife;
           ctx.globalAlpha = p.alpha * (1 - t * t);
-          const half = p.size / 2;
+          const half = p.size * 0.5;
           ctx.drawImage(sprite, p.x - half, p.y - half, p.size, p.size);
         }
         ctx.globalAlpha = 1;
       }
 
-      // 2. Confetti / sparkle / shatter bursts
-      for (let i = bursts.length - 1; i >= 0; i -= 1) {
-        const p = bursts[i];
-        p.life += dt;
-        if (p.life >= p.maxLife) {
-          bursts.splice(i, 1);
-          continue;
-        }
-        const drag = Math.pow(p.drag, dt * 60);
-        p.vx *= drag;
-        p.vy = p.vy * drag + p.gravity * dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.rot += p.vrot * dt;
-        p.flip += p.vflip * dt;
-
-        const t = p.life / p.maxLife;
-        const alpha = t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.3);
-
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = p.color;
-
-        if (p.shape === "rect") {
-          const scaleY = 0.25 + Math.abs(Math.cos(p.flip)) * 0.75;
-          ctx.scale(1, scaleY);
-          ctx.fillRect(-p.size * 0.65, -p.size * 0.35, p.size * 1.3, p.size * 0.7);
-        } else if (p.shape === "star") {
-          const twinkle = 0.72 + Math.sin(p.life * 20) * 0.28;
-          ctx.scale(twinkle, twinkle);
-          drawFourPointStar(ctx, p.size);
-          ctx.fill();
-        } else if (p.shape === "diamond") {
-          const s = p.size * 0.75;
-          ctx.beginPath();
-          ctx.moveTo(0, -s);
-          ctx.lineTo(s * 0.75, 0);
-          ctx.lineTo(0, s);
-          ctx.lineTo(-s * 0.75, 0);
-          ctx.closePath();
-          ctx.fill();
-          if (p.kind === "shatter" && !isDark) {
-            ctx.strokeStyle = "rgba(148, 162, 198, 0.58)";
-            ctx.lineWidth = 0.8;
-            ctx.stroke();
+      // 2. Confetti / sparkle / shatter bursts (direct setTransform avoids save/restore churn)
+      if (bursts.length > 0) {
+        const shatterStroke = "rgba(118, 146, 198, 0.56)";
+        for (let i = bursts.length - 1; i >= 0; i -= 1) {
+          const p = bursts[i];
+          p.life += dt;
+          if (p.life >= p.maxLife) {
+            bursts.splice(i, 1);
+            continue;
           }
-        } else {
-          ctx.beginPath();
-          ctx.arc(0, 0, p.size * 0.5, 0, Math.PI * 2);
-          ctx.fill();
-          if (p.kind === "shatter" && !isDark) {
-            ctx.strokeStyle = "rgba(148, 162, 198, 0.55)";
-            ctx.lineWidth = 0.75;
-            ctx.stroke();
+          const drag = Math.pow(p.drag, dt * 60);
+          p.vx *= drag;
+          p.vy = p.vy * drag + p.gravity * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.rot += p.vrot * dt;
+          p.flip += p.vflip * dt;
+
+          const t = p.life / p.maxLife;
+          ctx.globalAlpha = t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.3);
+          ctx.fillStyle = p.color;
+
+          const c = Math.cos(p.rot) * dpr;
+          const s = Math.sin(p.rot) * dpr;
+          const tx = p.x * dpr;
+          const ty = p.y * dpr;
+
+          if (p.shape === "rect") {
+            const scaleY = 0.25 + Math.abs(Math.cos(p.flip)) * 0.75;
+            ctx.setTransform(c, s, -s * scaleY, c * scaleY, tx, ty);
+            ctx.fillRect(-p.size * 0.65, -p.size * 0.35, p.size * 1.3, p.size * 0.7);
+          } else if (p.shape === "star") {
+            const twinkle = 0.72 + Math.sin(p.life * 20) * 0.28;
+            ctx.setTransform(c * twinkle, s * twinkle, -s * twinkle, c * twinkle, tx, ty);
+            drawFourPointStar(ctx, p.size);
+            ctx.fill();
+          } else if (p.shape === "diamond") {
+            ctx.setTransform(c, s, -s, c, tx, ty);
+            const sz = p.size * 0.75;
+            ctx.beginPath();
+            ctx.moveTo(0, -sz);
+            ctx.lineTo(sz * 0.75, 0);
+            ctx.lineTo(0, sz);
+            ctx.lineTo(-sz * 0.75, 0);
+            ctx.closePath();
+            ctx.fill();
+            if (p.kind === "shatter" && !isDark) {
+              ctx.strokeStyle = shatterStroke;
+              ctx.lineWidth = 0.8;
+              ctx.stroke();
+            }
+          } else {
+            ctx.setTransform(c, s, -s, c, tx, ty);
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+            if (p.kind === "shatter" && !isDark) {
+              ctx.strokeStyle = shatterStroke;
+              ctx.lineWidth = 0.75;
+              ctx.stroke();
+            }
           }
         }
-
-        ctx.restore();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.globalAlpha = 1;
       }
 
       // 3. Rising balloons / mini-ornaments
@@ -758,9 +774,18 @@ function FxOverlayCanvas() {
         detachBalloonListener();
       }
 
-      // 4. In-flight snowballs with cached snow-target collision
+      // 4. In-flight snowballs with single-pass cached snow-target collision
       if (snowballs.length > 0) {
+        frameTargetRects.length = 0;
         const targets = getSnowTargetsRef.current?.() || [];
+        for (let t = 0; t < targets.length; t += 1) {
+          const target = targets[t];
+          const rect = target?.getRect?.();
+          if (rect && rect.width > 0 && rect.height > 0) {
+            frameTargetRects.push({ id: target.id, api: target.api, rect });
+          }
+        }
+
         for (let i = snowballs.length - 1; i >= 0; i -= 1) {
           const sb = snowballs[i];
           const elapsed = now - sb.bornAt;
@@ -769,8 +794,10 @@ function FxOverlayCanvas() {
             continue;
           }
 
-          sb.trail.push({ x: sb.x, y: sb.y });
-          if (sb.trail.length > 8) sb.trail.shift();
+          sb.trailX[sb.trailHead] = sb.x;
+          sb.trailY[sb.trailHead] = sb.y;
+          sb.trailHead = (sb.trailHead + 1) & 7;
+          if (sb.trailLen < 8) sb.trailLen += 1;
 
           const drag = Math.pow(0.992, dt * 60);
           sb.vx *= drag;
@@ -781,17 +808,16 @@ function FxOverlayCanvas() {
           // Target collision (skip origin card during first 120ms)
           let hit = false;
           const pad = sb.radius * 0.65;
-          for (let t = 0; t < targets.length; t += 1) {
-            const target = targets[t];
+          for (let t = 0; t < frameTargetRects.length; t += 1) {
+            const entry = frameTargetRects[t];
             if (
               sb.originId !== null &&
-              target.id === sb.originId &&
+              entry.id === sb.originId &&
               elapsed < SNOWBALL_ORIGIN_GRACE_MS
             ) {
               continue;
             }
-            const rect = target.getRect?.();
-            if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+            const rect = entry.rect;
             if (
               sb.x >= rect.left - pad &&
               sb.x <= rect.right + pad &&
@@ -800,7 +826,7 @@ function FxOverlayCanvas() {
             ) {
               hit = true;
               shatterAt(sb.x, sb.y, isMobile);
-              target.api?.onSnowballHit?.(sb.x, sb.y);
+              entry.api?.onSnowballHit?.(sb.x, sb.y);
               break;
             }
           }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType, useOutlet } from "react-router-dom";
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { AnnouncementBar } from "./AnnouncementBar.jsx";
@@ -33,6 +33,14 @@ const PAGE_VARIANTS = {
   },
 };
 
+function scrollToY(lenis, top) {
+  if (lenis) {
+    lenis.scrollTo(top, { immediate: true });
+  } else {
+    window.scrollTo({ top, behavior: "instant" });
+  }
+}
+
 /**
  * Freezes the outgoing React Router v7 outlet element while exiting so
  * AnimatePresence exit transitions animate the departing route instead of
@@ -49,7 +57,12 @@ function FrozenOutletContent() {
   return isPresent ? outlet : snapshotRef.current;
 }
 
-function FrozenOutlet({ routeKey, pathname, locationKey, navigationType }) {
+const FrozenOutlet = memo(function FrozenOutlet({
+  routeKey,
+  pathname,
+  locationKey,
+  navigationType,
+}) {
   const lenis = useLenis();
   const reducedMotion = useReducedMotion();
   const lenisRef = useRef(lenis);
@@ -59,6 +72,7 @@ function FrozenOutlet({ routeKey, pathname, locationKey, navigationType }) {
   const prevRouteKeyRef = useRef(routeKey);
   const prevPathnameRef = useRef(pathname);
   const pendingRestoreYRef = useRef(null);
+  const refreshRafRef = useRef(null);
 
   useEffect(() => {
     lenisRef.current = lenis;
@@ -67,6 +81,15 @@ function FrozenOutlet({ routeKey, pathname, locationKey, navigationType }) {
   useEffect(() => {
     navigationTypeRef.current = navigationType;
   }, [navigationType]);
+
+  useEffect(() => {
+    return () => {
+      if (refreshRafRef.current !== null && typeof window !== "undefined") {
+        window.cancelAnimationFrame(refreshRafRef.current);
+        refreshRafRef.current = null;
+      }
+    };
+  }, []);
 
   // Save departing scroll position before exit/scroll reset and queue POP restoration.
   useLayoutEffect(() => {
@@ -85,11 +108,7 @@ function FrozenOutlet({ routeKey, pathname, locationKey, navigationType }) {
       if (typeof savedY === "number") {
         if (routeKey === prevRouteKey) {
           pendingRestoreYRef.current = null;
-          if (lenisRef.current) {
-            lenisRef.current.scrollTo(savedY, { immediate: true });
-          } else {
-            window.scrollTo({ top: savedY, behavior: "instant" });
-          }
+          scrollToY(lenisRef.current, savedY);
         } else {
           pendingRestoreYRef.current = savedY;
         }
@@ -99,42 +118,34 @@ function FrozenOutlet({ routeKey, pathname, locationKey, navigationType }) {
     } else {
       pendingRestoreYRef.current = null;
       if (routeKey === prevRouteKey && pathname !== prevPathname) {
-        if (lenisRef.current) {
-          lenisRef.current.scrollTo(0, { immediate: true });
-        } else {
-          window.scrollTo({ top: 0, behavior: "instant" });
-        }
+        scrollToY(lenisRef.current, 0);
       }
     }
   }, [locationKey, routeKey, pathname, navigationType]);
 
-  const handleExitComplete = () => {
+  const handleExitComplete = useCallback(() => {
     if (navigationTypeRef.current === "POP") {
       return;
     }
-    if (lenisRef.current) {
-      lenisRef.current.scrollTo(0, { immediate: true });
-    } else {
-      window.scrollTo({ top: 0, behavior: "instant" });
-    }
-  };
+    scrollToY(lenisRef.current, 0);
+  }, []);
 
-  const handleAnimationComplete = (definition) => {
+  const handleAnimationComplete = useCallback((definition) => {
     if (definition === "enter") {
       if (pendingRestoreYRef.current !== null) {
         const targetY = pendingRestoreYRef.current;
         pendingRestoreYRef.current = null;
-        if (lenisRef.current) {
-          lenisRef.current.scrollTo(targetY, { immediate: true });
-        } else {
-          window.scrollTo({ top: targetY, behavior: "instant" });
-        }
+        scrollToY(lenisRef.current, targetY);
       }
-      window.requestAnimationFrame(() => {
+      if (refreshRafRef.current !== null) {
+        window.cancelAnimationFrame(refreshRafRef.current);
+      }
+      refreshRafRef.current = window.requestAnimationFrame(() => {
+        refreshRafRef.current = null;
         ScrollTrigger.refresh();
       });
     }
-  };
+  }, []);
 
   const variants = reducedMotion ? REDUCED_PAGE_VARIANTS : PAGE_VARIANTS;
 
@@ -156,7 +167,7 @@ function FrozenOutlet({ routeKey, pathname, locationKey, navigationType }) {
       </motion.div>
     </AnimatePresence>
   );
-}
+});
 
 export function Layout() {
   const { pathname, key: locationKey } = useLocation();
